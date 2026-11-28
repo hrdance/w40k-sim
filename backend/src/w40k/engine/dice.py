@@ -1,16 +1,21 @@
-# Roll n dice, with optional modifier and number of sides. Returns a list of results.
-from random import randint, random
+from random import randint
 
-def dice(n=1, d=6, modifier=0):
 
-    output = []
+def dice(n: int = 1, d: int = 6, modifier: int = 0) -> list[int]:
+    """Roll n dice with d sides, adding modifier to each. Returns the results."""
+    return [randint(1, d) + modifier for _ in range(n)]
 
-    for die in range(n):
-        result = randint(1, d) + modifier
-        output.append(result)
 
-    return output
+def p_success(target: int) -> float:
+    """Probability of rolling target+ on a D6.
 
-roll = dice(n=1, d=6, modifier=0)
-print(f"Rolled {len(roll)}d6: {roll}")
+    An unmodified 1 always fails and an unmodified 6 always succeeds,
+    so the result is clamped to between 2+ and 6+.
+    """
+    target = min(max(target, 2), 6)
+    return (7 - target) / 6
 
+
+if __name__ == "__main__":
+    roll = dice(n=1, d=6, modifier=0)
+    print(f"Rolled {len(roll)}d6: {roll}")

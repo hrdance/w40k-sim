@@ -1,0 +1,136 @@
+# w40k-sim: project plan
+
+A web app for simulating Warhammer 40k combat. You pick an attacking unit and
+its wargear, pick a target unit, and get the expected damage. Later versions add
+the full damage distribution. It is a learning project covering API design,
+data modelling, probability, testing and AWS deployment.
+
+## Stack
+
+| Layer    | Choice                                        |
+|----------|-----------------------------------------------|
+| Engine   | Pure Python, no web or DB dependencies        |
+| Backend  | FastAPI + Pydantic (picked over Django/Flask) |
+| Database | Postgres or MySQL on RDS, SQLAlchemy, Alembic |
+| Frontend | React + TypeScript + Vite, TanStack Query     |
+| Hosting  | S3 + CloudFront (frontend), App Runner or ECS Fargate (API) |
+| Infra    | Terraform or CDK                              |
+| Tooling  | uv, pytest; later ruff, mypy, GitHub Actions  |
+
+**Why FastAPI:** the frontend is React talking to a JSON API, so Django's
+templates and forms would go unused. Pydantic suits rules data, and the
+generated OpenAPI docs help the frontend. The engine doesn't depend on the
+framework, so this choice is easy to revisit.
+
+## Key design rule
+
+The damage engine (`backend/src/w40k/engine/`) takes plain dataclasses and
+returns numbers. It never imports FastAPI, SQLAlchemy or Pydantic. A
+`services/` layer translates database rows into engine inputs, and the API
+routers stay thin. This keeps the engine easy to test by hand calculation.
+
+## Rules target
+
+**11th edition.** The engine's first pass was written against 10th edition, so
+check each rule below against the official Games Workshop core rules before
+building on it. The notes on what changed come from community summaries, not
+the rulebook itself.
+
+The attack sequence is:
+
+1. Number of attacks
+2. Hit roll (weapon skill). **Changed:** cover now affects the hit roll
+   rather than the save.
+3. Wound roll (strength vs toughness). No change reported; confirm the
+   wound table.
+4. Save: one roll per wound, which passes if it beats either the armour save
+   (worsened by AP) or the invulnerable save. In practice this is the same as
+   using the better of the two.
+5. Damage, then Feel No Pain, rolled per point of damage.
+
+Other 11th edition changes to check before modelling them:
+
+- **Save allocation in groups:** hits are assigned to models or groups
+  before saving. This matters for the Monte Carlo engine's damage allocation.
+- **Lethal Hits:** sources disagree on whether the auto-wound is optional and
+  how it interacts with Devastating Wounds and Anti.
+- **Devastating Wounds:** reported to deal mortal wounds after the normal
+  save is rolled, rather than bypassing saves.
+- **Command Re-roll:** can now be used on a save roll.
+
+Record each decision in `docs/rules-assumptions.md` (not written yet), citing
+the rulebook page.
+
+## Engine approaches
+
+1. **Analytical expected value:** fast and deterministic, and easy to check
+   against hand calculations. It is
+   `attacks × P(hit) × P(wound) × P(failed save) × damage`.
+2. **Monte Carlo simulation:** gives a distribution (chance to kill N models,
+   to wipe the unit) and handles damage allocation and overkill. The analytical
+   engine acts as its test oracle.
+
+## Data
+
+Unit data changes with every balance update, so hand entry won't scale. Look
+at community datasets such as BSData on GitHub, and respect site terms on
+scraping. The importer will live in its own `data-pipeline/` project so a data
+refresh never touches app code.
+
+## Build order
+
+1. Damage engine with tests, using hardcoded units ← **in progress**
+2. Database schema and importer for one faction
+3. API endpoints: list units, list wargear, run a simulation
+4. React UI: attacker/wargear picker, target picker, results
+5. Deploy to AWS with CI/CD
+6. Extras: distribution charts, loadout comparison, points efficiency
+
+### Engine feature layers (step 1)
+
+- [x] Basic hit → wound → save → damage chain, strength-vs-toughness table
+      (written for 10th; confirm against 11th)
+- [x] AP and invulnerable saves
+- [ ] Cover as a hit-roll modifier (11th)
+- [ ] Variable attacks and damage (D6, D3+1) via a dice expression type
+- [ ] Re-rolls
+- [ ] Sustained Hits, Lethal Hits, Devastating Wounds, Feel No Pain
+- [ ] Unit level: multiple weapons, models killed, overkill
+- [ ] Monte Carlo simulation, checked against the analytical engine
+
+## Target folder structure
+
+Grow into this as each stage starts. Don't create empty folders up front.
+
+```
+w40k-sim/
+├── .github/workflows/      # backend.yml, frontend.yml, deploy.yml
+├── backend/
+│   ├── pyproject.toml
+│   ├── src/w40k/
+│   │   ├── engine/         # dice, models, expected, simulate, modifiers
+│   │   ├── api/            # FastAPI app, routers, schemas
+│   │   ├── db/             # SQLAlchemy models, session, repositories
+│   │   ├── services/       # DB rows -> engine -> response
+│   │   └── config.py
+│   └── tests/              # engine/ holds most of the tests
+├── frontend/               # React + Vite
+├── data-pipeline/          # fetch, parse, load
+├── infra/terraform/        # modules + per-env tfvars
+├── docs/                   # this plan, rules assumptions, ADRs
+└── docker-compose.yml      # local DB + API
+```
+
+## Working habits
+
+- Small commits with clear messages
+- A branch per feature (`git switch -c feature/damage-engine`), PRs into `main`
+- Branch protection and a GitHub Actions test workflow once CI is set up
+
+## Running the tests
+
+```powershell
+cd backend
+uv sync
+uv run pytest
+```
