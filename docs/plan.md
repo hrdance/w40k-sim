@@ -79,6 +79,8 @@ refresh never touches app code.
 
 ## Build order
 
+0. **Proof of concept (done):** the basic engine behind `POST /api/expected-damage`,
+   and a one-page React calculator with hardcoded bolt rifle vs Intercessor presets
 1. Damage engine with tests, using hardcoded units ← **in progress**
 2. Database schema and importer for one faction
 3. API endpoints: list units, list wargear, run a simulation
