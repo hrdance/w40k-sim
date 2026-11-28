@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+
+# Env and secrets
+.env
+.env.*
+!.env.example
+
+# Infra
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
