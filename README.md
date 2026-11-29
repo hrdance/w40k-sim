@@ -5,8 +5,14 @@ A Warhammer 40k damage calculator: FastAPI backend, React frontend. See
 
 ## Running locally
 
-You need [uv](https://docs.astral.sh/uv/) and Node.js. Run the backend and
-frontend in two terminals.
+You need [uv](https://docs.astral.sh/uv/) and Node.js.
+
+**Quick start (Windows):** double-click `run.bat`, or run `.\run.bat` from a
+terminal. It installs packages, starts the backend and frontend in their own
+windows, and opens http://localhost:5173. Close those two windows to stop the
+app. Add `--no-browser` to skip opening the browser.
+
+**Or by hand**, in two terminals:
 
 **Backend** (http://localhost:8000, interactive API docs at `/docs`):
 
