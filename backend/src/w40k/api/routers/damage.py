@@ -1,50 +1,39 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
+from w40k.api.deps import SessionDep
 from w40k.api.schemas import (
     ExpectedDamageRequest,
     ExpectedDamageResponse,
-    ModelIn,
-    Presets,
-    WeaponIn,
+    SimulateRequest,
+    SimulateResponse,
 )
-from w40k.engine.dice import p_success
-from w40k.engine.expected import expected_damage, save_roll_needed, wound_roll_needed
+from w40k.engine.expected import expected_breakdown
+from w40k.services.simulation import InvalidRequest, NotFound, simulate
 
 router = APIRouter(prefix="/api")
-
-# Hardcoded sample data until the database and importer exist.
-# Stats are illustrative; check them against the current datasheets.
-PRESETS = Presets(
-    weapons=[
-        WeaponIn(name="Bolt rifle", range=24, attacks=2, skill=3,
-                 strength=4, ap=-1, damage=1),
-    ],
-    models=[
-        ModelIn(name="Intercessor", movement=6, toughness=4, save=3,
-                wounds=2, leadership=6, obj_control=2, base_size=32),
-    ],
-)
-
-
-@router.get("/presets")
-def get_presets() -> Presets:
-    return PRESETS
 
 
 @router.post("/expected-damage")
 def post_expected_damage(req: ExpectedDamageRequest) -> ExpectedDamageResponse:
-    weapon = req.weapon.to_engine()
-    target = req.target.to_engine()
-
-    wound_on = wound_roll_needed(weapon.strength, target.toughness)
-    save_on = save_roll_needed(target, weapon.ap)
-
+    """Expected damage from stats you supply directly."""
+    b = expected_breakdown(req.weapon.to_engine(), req.target.to_engine())
     return ExpectedDamageResponse(
-        expected_damage=expected_damage(weapon, target),
-        hit_on=weapon.skill,
-        wound_on=wound_on,
-        save_on=save_on,
-        p_hit=p_success(weapon.skill),
-        p_wound=p_success(wound_on),
-        p_fail_save=1.0 if save_on is None else 1 - p_success(save_on),
+        expected_damage=b.expected_damage,
+        hit_on=b.hit_on,
+        wound_on=b.wound_on,
+        save_on=b.save_on,
+        p_hit=b.p_hit,
+        p_wound=b.p_wound,
+        p_fail_save=b.p_fail_save,
     )
+
+
+@router.post("/simulate")
+def post_simulate(req: SimulateRequest, session: SessionDep) -> SimulateResponse:
+    """Expected damage from database units: chosen weapons against a defender."""
+    try:
+        return simulate(session, req)
+    except NotFound as e:
+        raise HTTPException(404, str(e)) from e
+    except InvalidRequest as e:
+        raise HTTPException(422, str(e)) from e

@@ -1,21 +1,41 @@
-import type { ExpectedDamageResult, Model, Presets, Weapon } from '../types/api'
+import type {
+  Faction,
+  Health,
+  SimulateRequest,
+  SimulateResponse,
+  UnitDetail,
+  UnitSummary,
+} from '../types/api'
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(path, init)
   if (!resp.ok) {
-    throw new Error(`${resp.status} ${resp.statusText}: ${await resp.text()}`)
+    // FastAPI puts error messages in {"detail": ...}
+    const body = await resp.json().catch(() => null)
+    const detail = typeof body?.detail === 'string' ? body.detail : resp.statusText
+    throw new ApiError(resp.status, detail)
   }
   return resp.json() as Promise<T>
 }
 
-export function getPresets(): Promise<Presets> {
-  return request('/api/presets')
-}
-
-export function getExpectedDamage(weapon: Weapon, target: Model): Promise<ExpectedDamageResult> {
-  return request('/api/expected-damage', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ weapon, target }),
-  })
+export const api = {
+  health: () => request<Health>('/api/health'),
+  factions: () => request<Faction[]>('/api/factions'),
+  units: (factionId: string) =>
+    request<UnitSummary[]>(`/api/units?faction_id=${encodeURIComponent(factionId)}`),
+  unit: (id: string) => request<UnitDetail>(`/api/units/${encodeURIComponent(id)}`),
+  simulate: (body: SimulateRequest) =>
+    request<SimulateResponse>('/api/simulate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
 }

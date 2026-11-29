@@ -9,7 +9,7 @@ class Weapon:
     name: str
     range: int
     attacks: float        # start with fixed values; add dice later
-    skill: int            # 3 means 3+
+    skill: int | None     # 3 means 3+; None for Torrent weapons, which always hit
     strength: int
     ap: int               # e.g. -1
     damage: float

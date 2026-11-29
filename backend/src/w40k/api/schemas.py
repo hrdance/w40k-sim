@@ -46,7 +46,7 @@ class ExpectedDamageRequest(BaseModel):
 
 class ExpectedDamageResponse(BaseModel):
     expected_damage: float
-    hit_on: int
+    hit_on: int | None    # None means the weapon hits automatically (Torrent)
     wound_on: int
     save_on: int | None   # None means the target gets no save
     p_hit: float
@@ -54,6 +54,36 @@ class ExpectedDamageResponse(BaseModel):
     p_fail_save: float
 
 
-class Presets(BaseModel):
-    weapons: list[WeaponIn]
-    models: list[ModelIn]
+# --- Simulating units from the database -------------------------------------
+
+class SimulateWeapon(BaseModel):
+    weapon_id: int
+    count: int = Field(default=1, ge=1, le=100, description="Models firing this weapon")
+
+
+class SimulateRequest(BaseModel):
+    attacker_id: str
+    defender_id: str
+    defender_model_line: int | None = Field(
+        default=None, description="Which of the defender's model profiles to target; "
+                                  "defaults to the rank and file (fewest wounds)")
+    weapons: list[SimulateWeapon] = Field(min_length=1)
+
+
+class WeaponResult(ExpectedDamageResponse):
+    weapon_id: int
+    name: str
+    profile: str | None
+    count: int
+    attacks: str          # as written on the datasheet, e.g. "D6"
+    damage: str
+    attacks_avg: float    # per model
+    damage_avg: float
+
+
+class SimulateResponse(BaseModel):
+    attacker: str
+    defender: str
+    target_model: str
+    results: list[WeaponResult]
+    total_expected_damage: float

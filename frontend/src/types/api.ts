@@ -1,39 +1,97 @@
-// Mirrors the Pydantic schemas in backend/src/w40k/api/schemas.py.
-// Later these can be generated from the API's OpenAPI spec.
+// Mirrors the Pydantic schemas in backend/src/w40k/api/.
+// Later these can be generated from the API's OpenAPI spec (/openapi.json).
 
-export interface Weapon {
-  name: string
-  range: number
-  attacks: number
-  skill: number
-  strength: number
-  ap: number
-  damage: number
+export interface Health {
+  status: 'ok' | 'loading'
+  data: { source_stamp: string; imported_at: string; unit_count: number } | null
 }
 
-export interface Model {
+export interface Faction {
+  id: string
   name: string
-  movement: number
+}
+
+export interface UnitSummary {
+  id: string
+  name: string
+  faction_id: string
+  role: string | null
+}
+
+export interface ModelProfile {
+  line: number
+  name: string
+  movement: number | null
   toughness: number
   save: number
-  wounds: number
-  leadership: number
-  obj_control: number
-  base_size: number
   inv_save: number | null
+  inv_save_note: string | null
+  wounds: number
+  leadership: number | null
+  obj_control: number | null
+  base_size: string | null
 }
 
-export interface Presets {
-  weapons: Weapon[]
-  models: Model[]
+export interface WeaponKeyword {
+  name: string
+  value: string | null
+  target: string | null
+  condition: string | null
+  raw: string
 }
 
-export interface ExpectedDamageResult {
-  expected_damage: number
-  hit_on: number
+export interface WeaponProfile {
+  id: number
+  group_line: number
+  name: string
+  profile: string | null
+  type: 'ranged' | 'melee'
+  range: number | null
+  attacks: string
+  skill: number | null // null = Torrent, always hits
+  strength: number
+  ap: number
+  damage: string
+  keywords: WeaponKeyword[]
+}
+
+export interface UnitDetail extends UnitSummary {
+  link: string | null
+  models: ModelProfile[]
+  weapons: WeaponProfile[]
+  keywords: { keyword: string; is_faction_keyword: boolean }[]
+  costs: { models: number; points: number }[]
+}
+
+export interface SimulateRequest {
+  attacker_id: string
+  defender_id: string
+  defender_model_line: number | null
+  weapons: { weapon_id: number; count: number }[]
+}
+
+export interface WeaponResult {
+  weapon_id: number
+  name: string
+  profile: string | null
+  count: number
+  attacks: string
+  damage: string
+  attacks_avg: number
+  damage_avg: number
+  hit_on: number | null
   wound_on: number
   save_on: number | null
   p_hit: number
   p_wound: number
   p_fail_save: number
+  expected_damage: number
+}
+
+export interface SimulateResponse {
+  attacker: string
+  defender: string
+  target_model: string
+  results: WeaponResult[]
+  total_expected_damage: number
 }

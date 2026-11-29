@@ -1,123 +1,130 @@
-import { useEffect, useState } from 'react'
-import { getExpectedDamage, getPresets } from './api/client'
-import type { ExpectedDamageResult, Model, Weapon } from './types/api'
-
-type NumericKeys<T> = { [K in keyof T]: T[K] extends number | null ? K : never }[keyof T]
-
-interface StatProps<T> {
-  label: string
-  field: NumericKeys<T>
-  value: T
-  onChange: (next: T) => void
-  optional?: boolean
-}
-
-// One labelled number input bound to a field of a weapon or model.
-function Stat<T>({ label, field, value, onChange, optional }: StatProps<T>) {
-  const current = value[field] as number | null
-  return (
-    <label className="stat">
-      <span>{label}</span>
-      <input
-        type="number"
-        value={current ?? ''}
-        placeholder={optional ? '–' : undefined}
-        onChange={(e) => {
-          const raw = e.target.value
-          const parsed = raw === '' ? (optional ? null : 0) : Number(raw)
-          onChange({ ...value, [field]: parsed })
-        }}
-      />
-    </label>
-  )
-}
-
-const pct = (p: number) => `${(p * 100).toFixed(1)}%`
-const roll = (n: number | null) => (n === null ? 'none' : `${n}+`)
+import { useState } from 'react'
+import { useSimulate, useUnit } from './api/hooks'
+import { Header } from './components/Header'
+import { ModelTable } from './components/ModelTable'
+import { ResultsPanel } from './components/ResultsPanel/ResultsPanel'
+import { UnitCard } from './components/UnitCard'
+import { UnitPicker } from './components/UnitPicker/UnitPicker'
+import { WargearSelector, type WeaponSelection } from './components/WargearSelector/WargearSelector'
 
 export default function App() {
-  const [weapon, setWeapon] = useState<Weapon | null>(null)
-  const [target, setTarget] = useState<Model | null>(null)
-  const [result, setResult] = useState<ExpectedDamageResult | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [attackerId, setAttackerId] = useState<string | null>(null)
+  const [defenderId, setDefenderId] = useState<string | null>(null)
+  const [weapons, setWeapons] = useState<WeaponSelection>({})
+  const [targetLine, setTargetLine] = useState<number | null>(null)
 
-  useEffect(() => {
-    getPresets()
-      .then((p) => {
-        setWeapon(p.weapons[0])
-        setTarget(p.models[0])
-      })
-      .catch((e: Error) => setError(`Couldn't reach the API. Is the backend running? (${e.message})`))
-  }, [])
+  const attacker = useUnit(attackerId)
+  const defender = useUnit(defenderId)
+  const simulation = useSimulate()
 
-  async function calculate() {
-    if (!weapon || !target) return
-    setLoading(true)
-    setError(null)
-    try {
-      setResult(await getExpectedDamage(weapon, target))
-    } catch (e) {
-      setResult(null)
-      setError((e as Error).message)
-    } finally {
-      setLoading(false)
-    }
+  // Any change to the inputs makes the last result out of date, so clear it.
+  const changed = () => simulation.reset()
+
+  const chooseAttacker = (id: string) => {
+    if (id === attackerId) return
+    setAttackerId(id)
+    setWeapons({})
+    changed()
+  }
+  const chooseDefender = (id: string) => {
+    if (id === defenderId) return
+    setDefenderId(id)
+    setTargetLine(null)
+    changed()
+  }
+
+  // Default target: the rank-and-file profile, i.e. fewest wounds, and on a
+  // tie the later line (leaders like Sergeants and Nobs usually come first
+  // or have more wounds). Matches the backend's default.
+  const defenderModels = defender.data?.models ?? []
+  const rankAndFile = defenderModels.reduce<(typeof defenderModels)[number] | undefined>(
+    (best, m) => (!best || m.wounds < best.wounds || (m.wounds === best.wounds && m.line > best.line) ? m : best),
+    undefined,
+  )
+  const effectiveTargetLine = targetLine ?? rankAndFile?.line ?? null
+
+  const selected = Object.entries(weapons).map(([id, count]) => ({ weapon_id: Number(id), count }))
+  const missing = !attackerId
+    ? 'Choose an attacking unit'
+    : !defenderId
+      ? 'Choose a defending unit'
+      : selected.length === 0
+        ? 'Select at least one weapon'
+        : null
+
+  const calculate = () => {
+    if (missing || !attackerId || !defenderId) return
+    simulation.mutate({
+      attacker_id: attackerId,
+      defender_id: defenderId,
+      defender_model_line: effectiveTargetLine,
+      weapons: selected,
+    })
   }
 
   return (
-    <main>
-      <h1>w40k-sim</h1>
-      <p className="subtitle">Expected damage from one weapon against one model.</p>
+    <div className="app">
+      <Header />
 
-      {error && <p className="error">{error}</p>}
+      <aside className="sidebar">
+        <UnitPicker title="Attacker" side="attacker" selectedId={attackerId} onSelect={chooseAttacker} />
+        <UnitPicker title="Defender" side="defender" selectedId={defenderId} onSelect={chooseDefender} />
+      </aside>
 
-      {weapon && target && (
-        <>
-          <div className="panels">
-            <section className="panel">
-              <h2>Attacker: {weapon.name}</h2>
-              <div className="stats">
-                <Stat label="Attacks" field="attacks" value={weapon} onChange={setWeapon} />
-                <Stat label="BS/WS" field="skill" value={weapon} onChange={setWeapon} />
-                <Stat label="Strength" field="strength" value={weapon} onChange={setWeapon} />
-                <Stat label="AP" field="ap" value={weapon} onChange={setWeapon} />
-                <Stat label="Damage" field="damage" value={weapon} onChange={setWeapon} />
-              </div>
-            </section>
+      <main className="main">
+        <div className="cards">
+          <UnitCard
+            side="attacker"
+            label="Attacker"
+            unit={attacker.data}
+            isLoading={attacker.isFetching && !attacker.data}
+            error={attacker.error}
+            emptyText="Choose an attacking unit from the sidebar."
+          >
+            <ModelTable models={attacker.data?.models ?? []} />
+            <h4 className="card-subheading">Weapons</h4>
+            <WargearSelector
+              weapons={attacker.data?.weapons ?? []}
+              selection={weapons}
+              onChange={(next) => {
+                setWeapons(next)
+                changed()
+              }}
+            />
+          </UnitCard>
 
-            <section className="panel">
-              <h2>Target: {target.name}</h2>
-              <div className="stats">
-                <Stat label="Toughness" field="toughness" value={target} onChange={setTarget} />
-                <Stat label="Save" field="save" value={target} onChange={setTarget} />
-                <Stat label="Invuln" field="inv_save" value={target} onChange={setTarget} optional />
-                <Stat label="Wounds" field="wounds" value={target} onChange={setTarget} />
-              </div>
-            </section>
-          </div>
+          <UnitCard
+            side="defender"
+            label="Defender"
+            unit={defender.data}
+            isLoading={defender.isFetching && !defender.data}
+            error={defender.error}
+            emptyText="Choose a defending unit from the sidebar."
+          >
+            <ModelTable
+              models={defenderModels}
+              selectedLine={effectiveTargetLine ?? undefined}
+              onSelectLine={(line) => {
+                setTargetLine(line)
+                changed()
+              }}
+            />
+            {defenderModels.length > 1 && (
+              <p className="hint">Pick which model profile the attacks are made against.</p>
+            )}
+          </UnitCard>
+        </div>
 
-          <button onClick={calculate} disabled={loading}>
-            {loading ? 'Calculating…' : 'Calculate'}
+        <div className="actions">
+          <button type="button" className="primary" onClick={calculate} disabled={!!missing || simulation.isPending}>
+            {simulation.isPending ? 'Calculating…' : 'Calculate expected damage'}
           </button>
-        </>
-      )}
+          {missing && <span className="muted">{missing}</span>}
+          {simulation.isError && <span className="error">{simulation.error.message}</span>}
+        </div>
 
-      {result && (
-        <section className="result">
-          <div className="headline">
-            <span className="value">{result.expected_damage.toFixed(3)}</span>
-            <span className="label">expected damage</span>
-          </div>
-          <table>
-            <tbody>
-              <tr><td>Hit</td><td>{roll(result.hit_on)}</td><td>{pct(result.p_hit)}</td></tr>
-              <tr><td>Wound</td><td>{roll(result.wound_on)}</td><td>{pct(result.p_wound)}</td></tr>
-              <tr><td>Save fails</td><td>{roll(result.save_on)}</td><td>{pct(result.p_fail_save)}</td></tr>
-            </tbody>
-          </table>
-        </section>
-      )}
-    </main>
+        {simulation.data && <ResultsPanel result={simulation.data} />}
+      </main>
+    </div>
   )
 }

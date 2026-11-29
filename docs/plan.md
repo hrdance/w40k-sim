@@ -105,8 +105,12 @@ database: Postgres on RDS, with Alembic migrations.
    - [ ] Parse wargear options (free-text HTML), so pickers only offer legal loadouts
 3. API endpoints: list units, list wargear, run a simulation
    - [x] `GET /api/factions`, `GET /api/units`, `GET /api/units/{id}`
-   - [ ] Simulate using a unit and weapon from the database
+   - [x] `POST /api/simulate`: chosen weapons (with a models-firing count)
+         against a defender's model profile, using dice averages
 4. React UI: attacker/wargear picker, target picker, results
+   - [x] Header, sidebar with attacker and defender pickers (faction + search),
+         unit cards with stats, weapon selection, target profile, results table
+   - [ ] Show which weapon abilities apply once the engine supports them
 5. Deploy to AWS with CI/CD
 6. Extras: distribution charts, loadout comparison, points efficiency
 
@@ -115,9 +119,10 @@ database: Postgres on RDS, with Alembic migrations.
 - [x] Basic hit → wound → save → damage chain, strength-vs-toughness table
       (written for 10th; confirm against 11th)
 - [x] AP and invulnerable saves
+- [x] Torrent weapons hit automatically
 - [ ] Cover as a hit-roll modifier (11th)
 - [x] `DiceExpr` type for values like D6 and D3+1 (parse, average, roll)
-- [ ] Use `DiceExpr` for attacks and damage in the engine
+- [x] Dice values feed the engine as averages (exact for expected damage)
 - [ ] Re-rolls
 - [ ] Sustained Hits, Lethal Hits, Devastating Wounds, Feel No Pain
 - [ ] Unit level: multiple weapons, models killed, overkill

@@ -37,5 +37,11 @@ def test_invulnerable_used_when_better():
     assert save_roll_needed(make_marine(inv_save=4), ap=-3) == 4
 
 
+def test_torrent_always_hits():
+    flamer = Weapon("Flamer", range=12, attacks=3, skill=None, strength=4, ap=0, damage=1)
+    # 3 attacks × always hit × 1/2 wound × 1/3 failed save
+    assert expected_damage(flamer, make_marine()) == pytest.approx(0.5)
+
+
 def test_no_save_when_ap_too_high():
     assert save_roll_needed(make_marine(), ap=-4) is None

@@ -1,15 +1,14 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import selectinload
 
-from w40k.api.deps import get_session
+from w40k.api.deps import SessionDep
 from w40k.db.models import Faction, Unit, Weapon
 
 router = APIRouter(prefix="/api")
-SessionDep = Annotated[Session, Depends(get_session)]
 
 
 class Out(BaseModel):
@@ -29,6 +28,7 @@ class UnitSummary(Out):
 
 
 class ModelOut(Out):
+    line: int
     name: str
     movement: int | None
     toughness: int
