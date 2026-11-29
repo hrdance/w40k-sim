@@ -1,0 +1,131 @@
+"""SQLAlchemy tables for unit data.
+
+The database is rebuilt from scratch on every import (see w40k.data.load), so
+the schema is created with create_all() rather than migrations.
+"""
+
+from datetime import datetime
+
+from sqlalchemy import ForeignKey
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Faction(Base):
+    __tablename__ = "factions"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+
+    units: Mapped[list["Unit"]] = relationship(back_populates="faction")
+
+
+class Unit(Base):
+    """One datasheet."""
+
+    __tablename__ = "units"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    faction_id: Mapped[str] = mapped_column(ForeignKey("factions.id"), index=True)
+    name: Mapped[str] = mapped_column(index=True)
+    role: Mapped[str | None]
+    link: Mapped[str | None]
+
+    faction: Mapped[Faction] = relationship(back_populates="units")
+    models: Mapped[list["UnitModel"]] = relationship(
+        order_by="UnitModel.line", cascade="all, delete-orphan")
+    weapons: Mapped[list["Weapon"]] = relationship(
+        order_by="Weapon.id", cascade="all, delete-orphan")
+    keywords: Mapped[list["UnitKeyword"]] = relationship(cascade="all, delete-orphan")
+    costs: Mapped[list["UnitCost"]] = relationship(
+        order_by="UnitCost.models", cascade="all, delete-orphan")
+
+
+class UnitModel(Base):
+    """A model profile within a unit, e.g. the Sergeant. Named to avoid
+    clashing with the engine's Model and Pydantic's BaseModel."""
+
+    __tablename__ = "models"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    unit_id: Mapped[str] = mapped_column(ForeignKey("units.id"), index=True)
+    line: Mapped[int]
+    name: Mapped[str]
+    movement: Mapped[int | None]
+    toughness: Mapped[int]
+    save: Mapped[int]
+    inv_save: Mapped[int | None]
+    inv_save_note: Mapped[str | None]
+    wounds: Mapped[int]
+    leadership: Mapped[int | None]
+    obj_control: Mapped[int | None]
+    base_size: Mapped[str | None]
+
+
+class Weapon(Base):
+    """One weapon profile. Multi-mode weapons have one row per mode, sharing
+    group_line, e.g. Bolt Rifle / Saturation and Bolt Rifle / Focused Fire."""
+
+    __tablename__ = "weapons"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    unit_id: Mapped[str] = mapped_column(ForeignKey("units.id"), index=True)
+    group_line: Mapped[int]
+    name: Mapped[str]
+    profile: Mapped[str | None]
+    type: Mapped[str]                 # "ranged" or "melee"
+    range: Mapped[int | None]         # None for melee
+    attacks: Mapped[str]              # dice expression, e.g. "D6+3"
+    skill: Mapped[int | None]         # None for Torrent (auto-hit)
+    strength: Mapped[int]
+    ap: Mapped[int]
+    damage: Mapped[str]               # dice expression
+
+    keywords: Mapped[list["WeaponKeyword"]] = relationship(
+        order_by="WeaponKeyword.id", cascade="all, delete-orphan")
+
+
+class WeaponKeyword(Base):
+    """A parsed weapon ability, e.g. "Sustained Hits D3" or "Anti-Infantry 4+"."""
+
+    __tablename__ = "weapon_keywords"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    weapon_id: Mapped[int] = mapped_column(ForeignKey("weapons.id"), index=True)
+    name: Mapped[str] = mapped_column(index=True)   # "sustained hits", "anti"
+    value: Mapped[str | None]                       # "D3", "4+", "1"
+    target: Mapped[str | None]                      # Anti-X target, "infantry"
+    condition: Mapped[str | None]                   # "non-monster/vehicle"
+    raw: Mapped[str]                                # original wording
+
+
+class UnitKeyword(Base):
+    __tablename__ = "unit_keywords"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    unit_id: Mapped[str] = mapped_column(ForeignKey("units.id"), index=True)
+    keyword: Mapped[str] = mapped_column(index=True)
+    is_faction_keyword: Mapped[bool]
+
+
+class UnitCost(Base):
+    __tablename__ = "unit_costs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    unit_id: Mapped[str] = mapped_column(ForeignKey("units.id"), index=True)
+    models: Mapped[int]
+    points: Mapped[int]
+
+
+class ImportInfo(Base):
+    """Single row describing which export this database was built from."""
+
+    __tablename__ = "import_info"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_stamp: Mapped[str]
+    imported_at: Mapped[datetime]
+    unit_count: Mapped[int]

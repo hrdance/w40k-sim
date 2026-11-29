@@ -1,0 +1,4 @@
+id|name|faction_id|source_id|legend|role|loadout|transport|virtual|is_support|leader_head|leader_footer|damaged_w|damaged_description|link|
+000000001|Line Squad|TF|1|A <b>legend</b>|Battleline|Every model has a pulse rifle.||false|false|||||https://example.invalid/line-squad|
+000000002|Heavy Walker|TF|1||Vehicle|||false|false|||||https://example.invalid/heavy-walker|
+000000003|Orphan Unit|ZZ|1||Other|||false|false|||||https://example.invalid/orphan|

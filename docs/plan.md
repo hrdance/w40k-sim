@@ -11,7 +11,7 @@ data modelling, probability, testing and AWS deployment.
 |----------|-----------------------------------------------|
 | Engine   | Pure Python, no web or DB dependencies        |
 | Backend  | FastAPI + Pydantic (picked over Django/Flask) |
-| Database | Postgres or MySQL on RDS, SQLAlchemy, Alembic |
+| Database | SQLite (read-only unit data, rebuilt on refresh), SQLAlchemy |
 | Frontend | React + TypeScript + Vite, TanStack Query     |
 | Hosting  | S3 + CloudFront (frontend), App Runner or ECS Fargate (API) |
 | Infra    | Terraform or CDK                              |
@@ -72,18 +72,40 @@ the rulebook page.
 
 ## Data
 
-Unit data changes with every balance update, so hand entry won't scale. Look
-at community datasets such as BSData on GitHub, and respect site terms on
-scraping. The importer will live in its own `data-pipeline/` project so a data
-refresh never touches app code.
+Unit data comes from Wahapedia's 11th edition CSV export (credit: "powered by
+Wahapedia"). BSData was taken down in November 2026. The raw files and built
+databases live in `backend/data/`, which is git-ignored, so the data is never
+redistributed.
+
+How it flows (`backend/src/w40k/data/`):
+
+1. `fetch.py` downloads the export, skipping it if `Last_update.csv` is unchanged.
+2. `parse.py` turns the text rows into clean dataclasses and reports rows it
+   can't understand as warnings.
+3. `load.py` builds a brand-new SQLite file, checks it, then renames it into
+   place. No migrations are needed because the file is always built fresh.
+4. `refresh.py` runs this inside the API: once at startup, then every
+   `W40K_REFRESH_HOURS` (default 24). The API serves the old file until the
+   new one is ready, then switches.
+
+User-created data, such as saved loadouts, would need a separate writable
+database: Postgres on RDS, with Alembic migrations.
 
 ## Build order
 
 0. **Proof of concept (done):** the basic engine behind `POST /api/expected-damage`,
    and a one-page React calculator with hardcoded bolt rifle vs Intercessor presets
 1. Damage engine with tests, using hardcoded units ← **in progress**
-2. Database schema and importer for one faction
+2. Database schema and importer for one faction. Source: Wahapedia's 11th
+   edition CSV export (BSData was taken down in November 2026).
+   - [x] `fetch.py`: download the export, skip if `Last_update.csv` is unchanged
+   - [x] `parse.py`: rows → clean dataclasses, all factions
+   - [x] SQLAlchemy schema + `load.py`, building a fresh SQLite file
+   - [x] Periodic refresh inside the API, swapping in the new file
+   - [ ] Parse wargear options (free-text HTML), so pickers only offer legal loadouts
 3. API endpoints: list units, list wargear, run a simulation
+   - [x] `GET /api/factions`, `GET /api/units`, `GET /api/units/{id}`
+   - [ ] Simulate using a unit and weapon from the database
 4. React UI: attacker/wargear picker, target picker, results
 5. Deploy to AWS with CI/CD
 6. Extras: distribution charts, loadout comparison, points efficiency
@@ -94,7 +116,8 @@ refresh never touches app code.
       (written for 10th; confirm against 11th)
 - [x] AP and invulnerable saves
 - [ ] Cover as a hit-roll modifier (11th)
-- [ ] Variable attacks and damage (D6, D3+1) via a dice expression type
+- [x] `DiceExpr` type for values like D6 and D3+1 (parse, average, roll)
+- [ ] Use `DiceExpr` for attacks and damage in the engine
 - [ ] Re-rolls
 - [ ] Sustained Hits, Lethal Hits, Devastating Wounds, Feel No Pain
 - [ ] Unit level: multiple weapons, models killed, overkill
@@ -112,15 +135,16 @@ w40k-sim/
 │   ├── src/w40k/
 │   │   ├── engine/         # dice, models, expected, simulate, modifiers
 │   │   ├── api/            # FastAPI app, routers, schemas
-│   │   ├── db/             # SQLAlchemy models, session, repositories
+│   │   ├── db/             # SQLAlchemy models, database file switching
+│   │   ├── data/           # fetch, parse, load, refresh
 │   │   ├── services/       # DB rows -> engine -> response
 │   │   └── config.py
+│   ├── data/               # git-ignored: downloaded CSVs + built SQLite files
 │   └── tests/              # engine/ holds most of the tests
 ├── frontend/               # React + Vite
-├── data-pipeline/          # fetch, parse, load
 ├── infra/terraform/        # modules + per-env tfvars
 ├── docs/                   # this plan, rules assumptions, ADRs
-└── docker-compose.yml      # local DB + API
+└── docker-compose.yml      # later: local API container
 ```
 
 ## Working habits
