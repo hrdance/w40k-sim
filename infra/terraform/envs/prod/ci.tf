@@ -21,10 +21,14 @@ data "aws_iam_policy_document" "deploy_trust" {
       variable = "token.actions.githubusercontent.com:aud"
       values   = ["sts.amazonaws.com"]
     }
+    # GitHub puts the owner's and repo's numeric IDs in this repo's token
+    # subject, e.g. repo:hrdance@98894713/w40k-sim@1475952924:ref:refs/heads/main
+    # (older repos get the plain repo:owner/name form). The IDs mean a
+    # different repo created later under the same name can't use this role.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${local.github_repo}:ref:refs/heads/main"]
+      values   = ["repo:${local.github_subject_repo}:ref:refs/heads/main"]
     }
   }
 }

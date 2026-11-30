@@ -50,8 +50,10 @@ locals {
   domain      = "w40k.harry.dance"
   zone        = "harry.dance"
   github_repo = "hrdance/w40k-sim"
-  account_id  = data.aws_caller_identity.current.account_id
-  db_prefix   = "unit-db/"
+  # How GitHub names this repo in OIDC tokens: owner@owner-id/repo@repo-id
+  github_subject_repo = "hrdance@98894713/w40k-sim@1475952924"
+  account_id          = data.aws_caller_identity.current.account_id
+  db_prefix           = "unit-db/"
 }
 
 data "aws_route53_zone" "main" {
