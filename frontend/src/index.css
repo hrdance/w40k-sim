@@ -167,7 +167,18 @@ h2, h3, h4 { margin: 0; }
 .picker-empty { padding: 8px; font-size: 0.85rem; color: var(--muted); }
 
 /* ---------- Main area ---------- */
-.main { overflow-y: auto; padding: 20px; min-width: 0; }
+/* Main is split in two: the unit cards scroll, and the results dock below
+   them stays on screen. A very tall result scrolls inside the dock. */
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.main-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 20px 20px 4px; }
+.results-dock {
+  flex: 0 0 auto;
+  max-height: 55%;
+  overflow-y: auto;
+  padding: 0 20px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
@@ -257,7 +268,7 @@ h2, h3, h4 { margin: 0; }
 input[type='checkbox'], input[type='radio'] { accent-color: var(--side, var(--primary)); width: 16px; height: 16px; }
 
 /* ---------- Actions + results ---------- */
-.actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 18px 0; }
+.actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 14px 0; }
 .primary {
   font: inherit;
   font-weight: 600;
@@ -290,7 +301,9 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--side, var(--pr
   }
   .sidebar { grid-template-rows: auto auto; border-right: none; border-bottom: 1px solid var(--border); }
   .picker-list { max-height: 240px; }
-  .main { overflow: visible; padding: 16px; }
+  .main { display: block; overflow: visible; }
+  .main-scroll { overflow: visible; padding: 16px 16px 0; }
+  .results-dock { max-height: none; overflow: visible; padding: 0 16px 16px; border-top: none; }
   .header { padding: 10px 16px; }
   .brand-tag { display: none; }
 }
