@@ -30,3 +30,6 @@ backend/data/
 *.db-journal
 *.db-wal
 *.db-shm
+
+# Lambda build output
+backend/build/
