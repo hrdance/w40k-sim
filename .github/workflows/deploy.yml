@@ -29,20 +29,20 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     # No `environment:` here: it would change the OIDC token's subject and the
-    # deploy role only trusts repo:hrdance/w40k-sim:ref:refs/heads/main.
+    # deploy role only trusts this repo's main branch (see infra/terraform/envs/prod/ci.tf).
     permissions:
       contents: read
       id-token: write # to sign in to AWS with GitHub's OIDC token
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ env.DEPLOY_ROLE }}
           aws-region: ${{ env.AWS_REGION }}
