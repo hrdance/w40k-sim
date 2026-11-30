@@ -76,6 +76,8 @@ class ParsedUnit:
     keywords: list[tuple[str, bool]] = field(default_factory=list)  # (keyword, is_faction)
     costs: list[tuple[int, int]] = field(default_factory=list)      # (models, points)
     default_wargear: list[ParsedLoadoutItem] = field(default_factory=list)
+    # For each unit size, how many of each model profile: (size, model_line, count)
+    composition: list[tuple[int, int, int]] = field(default_factory=list)
 
 
 @dataclass
@@ -253,6 +255,14 @@ def loadout_text(text: str) -> str | None:
     return "\n".join(line for line in lines if line) or None
 
 
+def _singular(word: str) -> str:
+    if word.endswith("men"):
+        return word[:-3] + "man"  # Guardsmen
+    if word.endswith("s") and len(word) > 3:
+        return word[:-1]
+    return word
+
+
 def _name_keys(name: str) -> list[str]:
     """Ways a weapon name might be written: case and apostrophes vary, and
     loadouts use plurals ("2 lascannons") and the odd stray space."""
@@ -263,7 +273,7 @@ def _name_keys(name: str) -> list[str]:
     for suffix in ("es", "s"):
         if key.endswith(suffix):
             keys.append(key[: -len(suffix)])
-    keys.append(" ".join(w[:-1] if w.endswith("s") and len(w) > 3 else w for w in key.split()))
+    keys.append(" ".join(_singular(w) for w in key.split()))
     keys += [k.replace(" ", "").replace("-", "") for k in list(keys)]
     return keys
 
@@ -341,6 +351,121 @@ def _parse_loadout(wargear: list[dict[str, str]], unit: ParsedUnit, warnings: li
                     ParsedLoadoutItem(model_line, group_line, count, item))
 
 
+# Unit composition rows look like "1 Intercessor Sergeant model" and
+# "4-9 Intercessor models", one per line. Some units list alternatives instead:
+# "1 Sergeant and 9 Troopers" / "OR" / "2 Sergeants and 18 Troopers".
+
+_COMPOSITION_PART = re.compile(r"^(\d+)(?:\s*[-–]\s*(\d+))?\s+(.+)$")
+_ALTERNATIVE_SEP = re.compile(r"^(?:or|one of the following:?)$", re.I)
+
+
+def _composition_model_line(name: str, unit: ParsedUnit) -> int | None:
+    """Match a composition entry to a model profile. Falls back to one name
+    containing the other, for profiles shared by several kinds of model:
+    "Grenadier Sergeant" uses the GRENADIER profile, "Gun Servitors" the
+    "Combat Servitors and Gun Servitors" one."""
+    if len(unit.models) == 1:
+        return unit.models[0].line
+    name = re.sub(r"\s+models?$", "", name.rstrip("* "), flags=re.I)
+    keys = _name_keys(name)
+    for m in unit.models:
+        if any(k in _name_keys(m.name) for k in keys):
+            return m.line
+    plain = keys[-1]  # last key: no spaces or dashes, so substrings line up
+    for m in unit.models:
+        other = _name_keys(m.name)[-1]
+        if other in plain or plain in other:
+            return m.line
+    return None
+
+
+def _parse_composition_line(text: str) -> list[tuple[str, int, int]] | None:
+    """ "1 Sergeant and 9 Troopers" -> [("Sergeant", 1, 1), ("Troopers", 9, 9)].
+    None if the line isn't a list of counted models."""
+    text = re.split(r"\s+[–-]\s+", text)[0]  # drop " - EPIC HERO"
+    pieces: list[str] = []
+    for piece in re.split(r",\s*|\s+and\s+", text):
+        if pieces and not piece[:1].isdigit():
+            pieces[-1] += f" and {piece}"  # a name with "and" in it
+        else:
+            pieces.append(piece)
+    parts = []
+    for piece in pieces:
+        if not (m := _COMPOSITION_PART.match(piece.strip())):
+            return None
+        low = int(m[1])
+        parts.append((m[3].strip(), low, int(m[2] or low)))
+    return parts
+
+
+def _counts_for_size(parts: list[tuple[int, int, int]], size: int) -> dict[int, int] | None:
+    """Model counts for a unit of `size` from (model_line, min, max) parts, or
+    None if this composition can't make that size. Bigger units scale every
+    part when they can (10 Boyz = 1 Nob + 9 Boys, 20 = 2 Nobs + 18 Boys),
+    otherwise the extra models go to the last part that has room (the rank
+    and file are listed last)."""
+    lows = sum(lo for _, lo, _ in parts)
+    if not lows <= size <= sum(hi for _, _, hi in parts):
+        return None
+    if size % lows == 0 and all(lo * (size // lows) <= hi for _, lo, hi in parts):
+        chosen = [lo * (size // lows) for _, lo, _ in parts]
+    else:
+        chosen = [lo for _, lo, _ in parts]
+        spare = size - lows
+        for i in reversed(range(len(parts))):
+            add = min(spare, parts[i][2] - chosen[i])
+            chosen[i] += add
+            spare -= add
+    counts: dict[int, int] = {}
+    for (line, _, _), n in zip(parts, chosen):
+        counts[line] = counts.get(line, 0) + n
+    return counts
+
+
+def _parse_composition(rows: list[dict[str, str]], unit: ParsedUnit, warnings: list[str]) -> None:
+    lines = [strip_html(r["description"]) for r in sorted(rows, key=lambda r: to_int(r["line"]) or 0)]
+    lines = [line for line in lines if line]
+    if not lines:
+        return
+
+    # With "OR" between them each line is a whole unit; otherwise the lines
+    # together are one unit.
+    if any(_ALTERNATIVE_SEP.match(line) for line in lines):
+        groups = [[line] for line in lines if not _ALTERNATIVE_SEP.match(line)]
+    else:
+        groups = [lines]
+
+    alternatives: list[list[tuple[int, int, int]]] = []
+    for group in groups:
+        parts = []
+        for line in group:
+            parsed = _parse_composition_line(line)
+            if parsed is None:
+                if line.endswith("*") or line.startswith("*"):
+                    continue  # footnote
+                warnings.append(f"{unit.name}: can't read unit composition {line!r}")
+                return
+            for name, low, high in parsed:
+                model_line = _composition_model_line(name, unit)
+                if model_line is None:
+                    warnings.append(f"{unit.name}: unit composition names unknown model {name!r}")
+                    return
+                parts.append((model_line, low, high))
+        if parts:
+            alternatives.append(parts)
+
+    if not alternatives:
+        return
+    # Without points costs, fall back to the smallest size.
+    sizes = [n for n, _ in unit.costs] or [sum(lo for _, lo, _ in alternatives[0])]
+    for size in sizes:
+        counts = next((c for a in alternatives if (c := _counts_for_size(a, size))), None)
+        if counts is None:
+            warnings.append(f"{unit.name}: unit composition doesn't allow {size} models")
+            continue
+        unit.composition += [(size, line, n) for line, n in sorted(counts.items())]
+
+
 def _group_by_unit(rows: list[dict[str, str]]) -> dict[str, list[dict[str, str]]]:
     out: dict[str, list[dict[str, str]]] = {}
     for r in rows:
@@ -357,6 +482,7 @@ def parse_export(csv_dir: Path) -> ParsedExport:
     weapons = _group_by_unit(read_table(csv_dir, "Datasheets_wargear"))
     keywords = _group_by_unit(read_table(csv_dir, "Datasheets_keywords"))
     costs = _group_by_unit(read_table(csv_dir, "Datasheets_models_cost"))
+    compositions = _group_by_unit(read_table(csv_dir, "Datasheets_unit_composition"))
 
     units: list[ParsedUnit] = []
     for r in read_table(csv_dir, "Datasheets"):
@@ -388,6 +514,7 @@ def parse_export(csv_dir: Path) -> ParsedExport:
             if n is not None and pts is not None:
                 seen_cost.setdefault(n, pts)
         unit.costs = sorted(seen_cost.items())
+        _parse_composition(compositions.get(unit.id, []), unit, warnings)
 
         units.append(unit)
 

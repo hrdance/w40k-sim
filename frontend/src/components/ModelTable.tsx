@@ -6,10 +6,12 @@ interface Props {
   /** When set, shows a radio button per row for choosing the target profile. */
   selectedLine?: number
   onSelectLine?: (line: number) => void
+  /** How many of each profile (by line) the unit has at its chosen size */
+  counts?: Map<number, number>
 }
 
-/** A unit's model profiles: M, T, Sv, Inv, W, Ld, OC. */
-export function ModelTable({ models, selectedLine, onSelectLine }: Props) {
+/** A unit's model profiles: how many, M, T, Sv, Inv, W, Ld, OC. */
+export function ModelTable({ models, selectedLine, onSelectLine, counts }: Props) {
   const selectable = onSelectLine !== undefined && models.length > 1
   return (
     <div className="table-scroll">
@@ -17,6 +19,7 @@ export function ModelTable({ models, selectedLine, onSelectLine }: Props) {
         <thead>
           <tr>
             {selectable && <th aria-label="Target" />}
+            {counts && <th className="col-count">No.</th>}
             <th className="col-name">Model</th>
             <th>M</th>
             <th>T</th>
@@ -41,6 +44,7 @@ export function ModelTable({ models, selectedLine, onSelectLine }: Props) {
                   />
                 </td>
               )}
+              {counts && <td className="col-count">{counts.get(m.line) ?? '–'}</td>}
               <td className="col-name">{m.name}</td>
               <td>{orDash(m.movement, '"')}</td>
               <td>{m.toughness}</td>

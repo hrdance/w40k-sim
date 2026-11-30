@@ -6,7 +6,7 @@ import { ResultsPanel } from './components/ResultsPanel/ResultsPanel'
 import { UnitCard } from './components/UnitCard'
 import { UnitPicker } from './components/UnitPicker/UnitPicker'
 import { WargearSelector, type WeaponSelection } from './components/WargearSelector/WargearSelector'
-import { defaultSelection } from './loadout'
+import { defaultSelection, modelCounts, rankAndFile, totalWounds, unitSizes } from './loadout'
 
 export default function App() {
   const [attackerId, setAttackerId] = useState<string | null>(null)
@@ -14,19 +14,27 @@ export default function App() {
   const [weapons, setWeapons] = useState<WeaponSelection>({})
   const [targetLine, setTargetLine] = useState<number | null>(null)
   const [phase, setPhase] = useState<Phase>('shooting')
+  // Chosen unit sizes; null means the smallest the unit can be taken at.
+  const [attackerSize, setAttackerSize] = useState<number | null>(null)
+  const [defenderSize, setDefenderSize] = useState<number | null>(null)
 
   const attacker = useUnit(attackerId)
   const defender = useUnit(defenderId)
   const simulation = useSimulate()
 
-  // Start each attacker (and each phase) on its default loadout, once its
-  // data has loaded. Done during render rather than in an effect so the
-  // first paint already shows the ticks.
+  const attackerUnit = attacker.data?.id === attackerId ? attacker.data : undefined
+  const defenderUnit = defender.data?.id === defenderId ? defender.data : undefined
+  const effectiveAttackerSize = attackerUnit ? (attackerSize ?? unitSizes(attackerUnit)[0]) : null
+  const effectiveDefenderSize = defenderUnit ? (defenderSize ?? unitSizes(defenderUnit)[0]) : null
+
+  // Start each attacker, phase and unit size on its default loadout, once the
+  // unit has loaded. Done during render rather than in an effect so the first
+  // paint already shows the ticks.
   const [defaultsFor, setDefaultsFor] = useState<string | null>(null)
-  const defaultsKey = attacker.data && attacker.data.id === attackerId ? `${attackerId}:${phase}` : null
-  if (attacker.data && defaultsKey && defaultsKey !== defaultsFor) {
+  const defaultsKey = attackerUnit ? `${attackerId}:${phase}:${effectiveAttackerSize}` : null
+  if (attackerUnit && effectiveAttackerSize && defaultsKey !== defaultsFor) {
     setDefaultsFor(defaultsKey)
-    setWeapons(defaultSelection(attacker.data, phase))
+    setWeapons(defaultSelection(attackerUnit, phase, effectiveAttackerSize))
   }
 
   // Any change to the inputs makes the last result out of date, so clear it.
@@ -35,6 +43,7 @@ export default function App() {
   const chooseAttacker = (id: string) => {
     if (id === attackerId) return
     setAttackerId(id)
+    setAttackerSize(null)
     setWeapons({})
     changed()
   }
@@ -50,19 +59,16 @@ export default function App() {
   const chooseDefender = (id: string) => {
     if (id === defenderId) return
     setDefenderId(id)
+    setDefenderSize(null)
     setTargetLine(null)
     changed()
   }
 
-  // Default target: the rank-and-file profile, i.e. fewest wounds, and on a
-  // tie the later line (leaders like Sergeants and Nobs usually come first
-  // or have more wounds). Matches the backend's default.
+  // Default target: the rank-and-file profile, matching the backend.
   const defenderModels = defender.data?.models ?? []
-  const rankAndFile = defenderModels.reduce<(typeof defenderModels)[number] | undefined>(
-    (best, m) => (!best || m.wounds < best.wounds || (m.wounds === best.wounds && m.line > best.line) ? m : best),
-    undefined,
-  )
-  const effectiveTargetLine = targetLine ?? rankAndFile?.line ?? null
+  const effectiveTargetLine = targetLine ?? rankAndFile(defenderModels)?.line ?? null
+  const defenderWounds =
+    defenderUnit && effectiveDefenderSize ? totalWounds(defenderUnit, effectiveDefenderSize) : null
 
   const selected = Object.entries(weapons).map(([id, count]) => ({ weapon_id: Number(id), count }))
   const missing = !attackerId
@@ -101,8 +107,16 @@ export default function App() {
             isLoading={attacker.isFetching && !attacker.data}
             error={attacker.error}
             emptyText="Choose an attacking unit from the sidebar."
+            size={effectiveAttackerSize ?? undefined}
+            onSizeChange={(n) => {
+              setAttackerSize(n)
+              changed()
+            }}
           >
-            <ModelTable models={attacker.data?.models ?? []} />
+            <ModelTable
+              models={attacker.data?.models ?? []}
+              counts={attackerUnit && effectiveAttackerSize ? modelCounts(attackerUnit, effectiveAttackerSize) : undefined}
+            />
             <h4 className="card-subheading">Weapons</h4>
             <WargearSelector
               weapons={attacker.data?.weapons ?? []}
@@ -122,9 +136,16 @@ export default function App() {
             isLoading={defender.isFetching && !defender.data}
             error={defender.error}
             emptyText="Choose a defending unit from the sidebar."
+            size={effectiveDefenderSize ?? undefined}
+            onSizeChange={(n) => {
+              setDefenderSize(n)
+              changed()
+            }}
+            sizeNote={defenderWounds !== null && `${defenderWounds} wounds in total`}
           >
             <ModelTable
               models={defenderModels}
+              counts={defenderUnit && effectiveDefenderSize ? modelCounts(defenderUnit, effectiveDefenderSize) : undefined}
               selectedLine={effectiveTargetLine ?? undefined}
               onSelectLine={(line) => {
                 setTargetLine(line)
@@ -145,7 +166,7 @@ export default function App() {
           {simulation.isError && <span className="error">{simulation.error.message}</span>}
         </div>
 
-        {simulation.data && <ResultsPanel result={simulation.data} />}
+        {simulation.data && <ResultsPanel result={simulation.data} defenderWounds={defenderWounds} />}
       </main>
     </div>
   )

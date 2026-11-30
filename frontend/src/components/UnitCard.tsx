@@ -8,11 +8,16 @@ interface Props {
   isLoading: boolean
   error: Error | null
   emptyText: string
+  /** Chosen unit size (number of models); one of unit.costs */
+  size?: number
+  onSizeChange?: (size: number) => void
+  /** Shown under the size toggle, e.g. the unit's total wounds */
+  sizeNote?: ReactNode
   children?: ReactNode
 }
 
 /** A main-area card showing one selected unit: header, keywords, points. */
-export function UnitCard({ side, label, unit, isLoading, error, emptyText, children }: Props) {
+export function UnitCard({ side, label, unit, isLoading, error, emptyText, size, onSizeChange, sizeNote, children }: Props) {
   return (
     <section className={`card unit-card unit-card-${side}`} aria-label={label}>
       <div className="card-eyebrow">{label}</div>
@@ -34,12 +39,30 @@ export function UnitCard({ side, label, unit, isLoading, error, emptyText, child
                 unit.name
               )}
             </h3>
-            {unit.costs.length > 0 && (
-              <span className="points">
-                {unit.costs.map((c) => `${c.models} models: ${c.points} pts`).join(' · ')}
-              </span>
+            {unit.costs.length > 1 && onSizeChange ? (
+              <div className="size-toggle" role="radiogroup" aria-label={`${label} unit size`}>
+                {unit.costs.map((c) => (
+                  <button
+                    key={c.models}
+                    type="button"
+                    role="radio"
+                    aria-checked={size === c.models}
+                    className={size === c.models ? 'active' : undefined}
+                    onClick={() => onSizeChange(c.models)}
+                  >
+                    {c.models} models <span className="size-points">{c.points} pts</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              unit.costs.length > 0 && (
+                <span className="points">
+                  {unit.costs.map((c) => `${c.models} model${c.models === 1 ? '' : 's'}: ${c.points} pts`).join(' · ')}
+                </span>
+              )
             )}
           </div>
+          {sizeNote && <p className="size-note">{sizeNote}</p>}
           <div className="chips unit-keywords">
             {unit.keywords
               .filter((k) => !k.is_faction_keyword)

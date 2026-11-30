@@ -1,7 +1,9 @@
 import pytest
 
 from tests.conftest import FIXTURE_CSV
-from w40k.data.parse import ParsedKeyword, parse_export, parse_keyword, to_int
+from w40k.data.parse import (
+    ParsedKeyword, _counts_for_size, _parse_composition_line, parse_export, parse_keyword, to_int,
+)
 
 
 @pytest.mark.parametrize(
@@ -158,3 +160,35 @@ def test_loadout_warnings(export):
     assert any("Heavy Gunner" in w for w in export.warnings)
     assert not any("combat shield" in w.lower() for w in export.warnings)
     assert not any("weird gun" in w for w in export.warnings)
+
+
+def test_composition_per_size(units):
+    # "1 Squad Leader model" + "4-9 Trooper models": a leader can't double, so
+    # the extra 5 models at size 10 are all Troopers.
+    assert units["Line Squad"].composition == [(5, 1, 1), (5, 2, 4), (10, 1, 1), (10, 2, 9)]
+    # One profile, and the " - EPIC HERO" suffix is ignored.
+    assert units["Heavy Walker"].composition == [(1, 1, 1)]
+
+
+@pytest.mark.parametrize(
+    ("text", "parts"),
+    [
+        ("4-9 Intercessor models", [("Intercessor models", 4, 9)]),
+        ("1 Shock Trooper Sergeant and 9 Shock Troopers",
+         [("Shock Trooper Sergeant", 1, 1), ("Shock Troopers", 9, 9)]),
+        ("1 Grenadier Sergeant, 7 Grenadiers and 1 Heavy Weapons Team",
+         [("Grenadier Sergeant", 1, 1), ("Grenadiers", 7, 7), ("Heavy Weapons Team", 1, 1)]),
+        ("1 Rein and Raus", [("Rein and Raus", 1, 1)]),
+        ("OR", None),
+    ],
+)
+def test_parse_composition_line(text, parts):
+    assert _parse_composition_line(text) == parts
+
+
+def test_counts_for_size_scales_or_fills_rank_and_file():
+    boyz = [(1, 1, 2), (2, 9, 18)]  # 1-2 Nobs, 9-18 Boys
+    assert _counts_for_size(boyz, 10) == {1: 1, 2: 9}
+    assert _counts_for_size(boyz, 20) == {1: 2, 2: 18}
+    assert _counts_for_size(boyz, 15) == {1: 1, 2: 14}
+    assert _counts_for_size(boyz, 40) is None

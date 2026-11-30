@@ -48,6 +48,8 @@ def test_unit_detail(client):
     assert [k["name"] for k in rifle["keywords"]] == ["assault", "rapid fire"]
     assert unit["costs"] == [{"models": 5, "points": 90}, {"models": 10, "points": 180}]
     assert unit["loadout"].startswith("The Squad Leader is equipped with:")
+    assert unit["composition"][:2] == [
+        {"size": 5, "model_line": 1, "count": 1}, {"size": 5, "model_line": 2, "count": 4}]
     assert unit["default_wargear"][2] == {
         "model_line": 2, "group_line": 1, "count": 1, "raw_name": "Pulse Rifle"}
 

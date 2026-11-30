@@ -45,6 +45,8 @@ class Unit(Base):
         order_by="UnitCost.models", cascade="all, delete-orphan")
     default_wargear: Mapped[list["DefaultWargear"]] = relationship(
         order_by="DefaultWargear.id", cascade="all, delete-orphan")
+    composition: Mapped[list["UnitComposition"]] = relationship(
+        order_by="UnitComposition.id", cascade="all, delete-orphan")
 
 
 class UnitModel(Base):
@@ -135,6 +137,19 @@ class DefaultWargear(Base):
     group_line: Mapped[int | None]    # Weapon.group_line (all its profiles); None = no match
     count: Mapped[int]                # how many each model carries
     raw_name: Mapped[str]             # as written in the loadout
+
+
+class UnitComposition(Base):
+    """How many of one model profile a unit has at one of its sizes, e.g. a
+    5-model Intercessor Squad has 1 Intercessor Sergeant and 4 Intercessors."""
+
+    __tablename__ = "unit_composition"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    unit_id: Mapped[str] = mapped_column(ForeignKey("units.id"), index=True)
+    size: Mapped[int]                 # unit size, matches UnitCost.models
+    model_line: Mapped[int]           # UnitModel.line
+    count: Mapped[int]
 
 
 class ImportInfo(Base):

@@ -1,13 +1,21 @@
 import { num, pct, roll } from '../../format'
 import type { SimulateResponse } from '../../types/api'
 
-export function ResultsPanel({ result }: { result: SimulateResponse }) {
+interface Props {
+  result: SimulateResponse
+  /** Total wounds in the defending unit at its chosen size */
+  defenderWounds: number | null
+}
+
+export function ResultsPanel({ result, defenderWounds }: Props) {
   return (
     <section className="card results" aria-live="polite">
       <div className="results-headline">
         <div>
           <div className="results-value">{num(result.total_expected_damage)}</div>
-          <div className="results-label">expected damage</div>
+          <div className="results-label">
+            expected damage{defenderWounds !== null && ` of ${defenderWounds} wounds`}
+          </div>
         </div>
         <p className="results-summary">
           <strong>{result.attacker}</strong> against <strong>{result.defender}</strong>, using the{' '}

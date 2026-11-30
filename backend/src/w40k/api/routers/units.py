@@ -81,6 +81,12 @@ class DefaultWargearOut(Out):
     raw_name: str
 
 
+class CompositionOut(Out):
+    size: int        # matches CostOut.models
+    model_line: int  # matches ModelOut.line
+    count: int
+
+
 class UnitDetail(UnitSummary):
     link: str | None
     loadout: str | None
@@ -89,6 +95,7 @@ class UnitDetail(UnitSummary):
     keywords: list[UnitKeywordOut]
     costs: list[CostOut]
     default_wargear: list[DefaultWargearOut]
+    composition: list[CompositionOut]  # empty if the datasheet's couldn't be read
 
 
 @router.get("/factions")
@@ -123,6 +130,7 @@ def get_unit(unit_id: str, session: SessionDep) -> UnitDetail:
             selectinload(Unit.keywords),
             selectinload(Unit.costs),
             selectinload(Unit.default_wargear),
+            selectinload(Unit.composition),
         )
     )
     unit = session.scalars(stmt).first()

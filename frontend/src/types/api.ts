@@ -70,6 +70,8 @@ export interface UnitDetail extends UnitSummary {
   keywords: { keyword: string; is_faction_keyword: boolean }[]
   costs: { models: number; points: number }[]
   default_wargear: DefaultWargear[]
+  /** Models of each profile per unit size; empty if it couldn't be read */
+  composition: { size: number; model_line: number; count: number }[]
 }
 
 export interface SimulateRequest {

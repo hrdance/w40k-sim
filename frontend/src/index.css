@@ -196,6 +196,22 @@ h2, h3, h4 { margin: 0; }
 .unit-heading a { text-decoration: none; }
 .unit-heading a:hover { text-decoration: underline; }
 .points { font-size: 0.8rem; color: var(--muted); }
+.size-toggle { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.size-toggle button {
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.size-toggle button:hover { border-color: var(--side); }
+.size-toggle button.active { background: var(--side-soft); border-color: var(--side); color: var(--side); font-weight: 600; }
+.size-toggle button:focus-visible { outline: 2px solid var(--side); outline-offset: 1px; }
+.size-points { color: var(--muted); font-weight: 400; }
+.size-note { font-size: 0.8rem; color: var(--muted); margin: 4px 0 0; }
 .unit-keywords { margin: 6px 0 12px; }
 .card-subheading { margin: 16px 0 6px; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
 .empty { padding: 24px 0; text-align: center; }
