@@ -94,72 +94,78 @@ export default function App() {
       </aside>
 
       <main className="main">
-        <div className="cards">
-          <UnitCard
-            side="attacker"
-            label="Attacker"
-            unit={attacker.data}
-            isLoading={attacker.isFetching && !attacker.data}
-            error={attacker.error}
-            emptyText="Choose an attacking unit from the sidebar."
-            size={effectiveAttackerSize ?? undefined}
-            onSizeChange={(n) => {
-              setAttackerSize(n)
-              changed()
-            }}
-          >
-            <ModelTable
-              models={attacker.data?.models ?? []}
-              counts={attackerUnit && effectiveAttackerSize ? modelCounts(attackerUnit, effectiveAttackerSize) : undefined}
-            />
-            <h4 className="card-subheading">Weapons</h4>
-            <WargearSelector
-              weapons={attacker.data?.weapons ?? []}
-              phase={phase}
-              selection={weapons}
-              onChange={(next) => {
-                setWeapons(next)
+        {/* The unit cards scroll on their own so the button and results
+            below them always stay on screen. */}
+        <div className="main-scroll">
+          <div className="cards">
+            <UnitCard
+              side="attacker"
+              label="Attacker"
+              unit={attacker.data}
+              isLoading={attacker.isFetching && !attacker.data}
+              error={attacker.error}
+              emptyText="Choose an attacking unit from the sidebar."
+              size={effectiveAttackerSize ?? undefined}
+              onSizeChange={(n) => {
+                setAttackerSize(n)
                 changed()
               }}
-            />
-          </UnitCard>
+            >
+              <ModelTable
+                models={attacker.data?.models ?? []}
+                counts={attackerUnit && effectiveAttackerSize ? modelCounts(attackerUnit, effectiveAttackerSize) : undefined}
+              />
+              <h4 className="card-subheading">Weapons</h4>
+              <WargearSelector
+                weapons={attacker.data?.weapons ?? []}
+                phase={phase}
+                selection={weapons}
+                onChange={(next) => {
+                  setWeapons(next)
+                  changed()
+                }}
+              />
+            </UnitCard>
 
-          <UnitCard
-            side="defender"
-            label="Defender"
-            unit={defender.data}
-            isLoading={defender.isFetching && !defender.data}
-            error={defender.error}
-            emptyText="Choose a defending unit from the sidebar."
-            size={effectiveDefenderSize ?? undefined}
-            onSizeChange={(n) => {
-              setDefenderSize(n)
-              changed()
-            }}
-            sizeNote={defenderWounds !== null && `${defenderWounds} wounds in total`}
-          >
-            <ModelTable
-              models={defender.data?.models ?? []}
-              counts={defenderUnit && effectiveDefenderSize ? modelCounts(defenderUnit, effectiveDefenderSize) : undefined}
-            />
-            {(defender.data?.models.length ?? 0) > 1 && (
-              <p className="hint">
-                Attacks go to the rank and file first and leaders last. Damage beyond what a model has left
-                is lost.
-              </p>
-            )}
-          </UnitCard>
+            <UnitCard
+              side="defender"
+              label="Defender"
+              unit={defender.data}
+              isLoading={defender.isFetching && !defender.data}
+              error={defender.error}
+              emptyText="Choose a defending unit from the sidebar."
+              size={effectiveDefenderSize ?? undefined}
+              onSizeChange={(n) => {
+                setDefenderSize(n)
+                changed()
+              }}
+              sizeNote={defenderWounds !== null && `${defenderWounds} wounds in total`}
+            >
+              <ModelTable
+                models={defender.data?.models ?? []}
+                counts={defenderUnit && effectiveDefenderSize ? modelCounts(defenderUnit, effectiveDefenderSize) : undefined}
+              />
+              {(defender.data?.models.length ?? 0) > 1 && (
+                <p className="hint">
+                  Attacks go to the rank and file first and leaders last. Damage beyond what a model has left
+                  is lost.
+                </p>
+              )}
+            </UnitCard>
+          </div>
         </div>
 
-        <div className="actions">
-          <button type="button" className="primary" onClick={calculate} disabled={!!missing || simulation.isPending}>
-            {simulation.isPending ? 'Calculating…' : 'Calculate expected damage'}
-          </button>
-          {missing && <span className="muted">{missing}</span>}
-          {simulation.isError && <span className="error">{simulation.error.message}</span>}
-        </div>
+        <div className="results-dock">
+          <div className="actions">
+            <button type="button" className="primary" onClick={calculate} disabled={!!missing || simulation.isPending}>
+              {simulation.isPending ? 'Calculating…' : 'Calculate expected damage'}
+            </button>
+            {missing && <span className="muted">{missing}</span>}
+            {simulation.isError && <span className="error">{simulation.error.message}</span>}
+          </div>
 
-        {simulation.data && <ResultsPanel result={simulation.data} />}
+          {simulation.data && <ResultsPanel result={simulation.data} />}
+        </div>
       </main>
     </div>
   )
