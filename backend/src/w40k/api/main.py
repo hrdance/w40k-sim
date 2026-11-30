@@ -6,8 +6,11 @@ from fastapi import FastAPI, Request
 
 from w40k.api.routers import damage, units
 from w40k.config import Settings
+from w40k.data import remote
 from w40k.data.refresh import refresh_loop
 from w40k.db.session import Database
+
+log = logging.getLogger(__name__)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -16,9 +19,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        # Serve the last database straight away (if any), then refresh in
-        # the background so startup isn't blocked by the download.
-        db.open_latest()
+        if settings.db_s3_uri:
+            # On AWS a separate job builds the database; fetch its latest copy.
+            # Done before serving, as there's nothing on this disk yet.
+            try:
+                await asyncio.to_thread(remote.pull, settings, db)
+            except Exception:
+                log.exception("Couldn't download the unit database")
+        else:
+            # Serve the last database straight away (if any), then refresh in
+            # the background so startup isn't blocked by the download.
+            db.open_latest()
         task = asyncio.create_task(refresh_loop(settings, db)) if settings.refresh_enabled else None
         yield
         if task:

@@ -1,0 +1,82 @@
+name: Deploy
+# Deploys code to the infrastructure made by infra/terraform/envs/prod.
+# Infrastructure changes themselves are applied by hand with Terraform.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: eu-west-2
+  DEPLOY_ROLE: arn:aws:iam::339435132390:role/w40k-sim-deploy
+  API_FUNCTION: w40k-sim-api
+  REFRESH_FUNCTION: w40k-sim-refresh
+  WEB_BUCKET: w40k-sim-web-339435132390
+  DISTRIBUTION_ID: E2U55764WBENHD # `terraform output distribution_id` in infra/terraform/envs/prod
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    # No `environment:` here: it would change the OIDC token's subject and the
+    # deploy role only trusts repo:hrdance/w40k-sim:ref:refs/heads/main.
+    permissions:
+      contents: read
+      id-token: write # to sign in to AWS with GitHub's OIDC token
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.DEPLOY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Build backend
+        working-directory: backend
+        run: uv run --frozen python scripts/build_lambda.py
+
+      - name: Deploy backend
+        run: |
+          for fn in "$API_FUNCTION" "$REFRESH_FUNCTION"; do
+            aws lambda update-function-code --function-name "$fn" \
+              --zip-file fileb://backend/build/lambda.zip --output text --query LastUpdateStatus
+          done
+          for fn in "$API_FUNCTION" "$REFRESH_FUNCTION"; do
+            aws lambda wait function-updated-v2 --function-name "$fn"
+          done
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Deploy frontend
+        run: |
+          # Hashed assets first (cached for a year), then index.html (always revalidated),
+          # so a visitor never gets an index.html pointing at files not uploaded yet.
+          aws s3 sync frontend/dist/assets "s3://$WEB_BUCKET/assets" \
+            --cache-control "public, max-age=31536000, immutable"
+          aws s3 sync frontend/dist "s3://$WEB_BUCKET" --delete --exclude "assets/*" \
+            --cache-control "no-cache"
+          aws s3 sync frontend/dist/assets "s3://$WEB_BUCKET/assets" --delete \
+            --cache-control "public, max-age=31536000, immutable"
+
+      - name: Clear CloudFront cache
+        run: aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" --paths "/index.html" "/"

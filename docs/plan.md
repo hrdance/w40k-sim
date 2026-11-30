@@ -13,9 +13,16 @@ data modelling, probability, testing and AWS deployment.
 | Backend  | FastAPI + Pydantic (picked over Django/Flask) |
 | Database | SQLite (read-only unit data, rebuilt on refresh), SQLAlchemy |
 | Frontend | React + TypeScript + Vite, TanStack Query     |
-| Hosting  | S3 + CloudFront (frontend), App Runner or ECS Fargate (API) |
-| Infra    | Terraform or CDK                              |
-| Tooling  | uv, pytest; later ruff, mypy, GitHub Actions  |
+| Hosting  | CloudFront at w40k.harry.dance: S3 (frontend), Lambda (API + daily data refresh) |
+| Infra    | Terraform (`infra/terraform/`)                |
+| Tooling  | uv, pytest, GitHub Actions; later ruff, mypy  |
+
+**Why Lambda:** App Runner closed to new customers in April 2026, and an
+always-on container (ECS Express Mode, about £25–30/month) or EC2 instance
+(about £8–10/month) mostly pays for idle time at this traffic. Lambda costs
+under £1/month. The trade-off is a 1–3 s cold start after the app has been
+idle. The same FastAPI app runs locally with uvicorn and on Lambda through
+Mangum, so moving to a container later needs no code change.
 
 **Why FastAPI:** the frontend is React talking to a JSON API, so Django's
 templates and forms would go unused. Pydantic suits rules data, and the
@@ -112,6 +119,10 @@ database: Postgres on RDS, with Alembic migrations.
          unit cards with stats, weapon selection, target profile, results table
    - [ ] Show which weapon abilities apply once the engine supports them
 5. Deploy to AWS with CI/CD
+   - [x] Terraform: state bucket, budget alert, data and web buckets,
+         API and refresh Lambdas, CloudFront, DNS, GitHub deploy role
+   - [x] GitHub Actions: tests on every PR, deploy on push to `main`
+   - [ ] Run Terraform from CI too (needs a more powerful role)
 6. Extras: distribution charts, loadout comparison, points efficiency
 
 ### Engine feature layers (step 1)
