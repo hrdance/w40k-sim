@@ -77,7 +77,8 @@ export interface UnitDetail extends UnitSummary {
 export interface SimulateRequest {
   attacker_id: string
   defender_id: string
-  defender_model_line: number | null
+  defender_size: number | null
+  /** Resolved in this order, as damage carries between weapons */
   weapons: { weapon_id: number; count: number }[]
 }
 
@@ -96,13 +97,23 @@ export interface WeaponResult {
   p_hit: number
   p_wound: number
   p_fail_save: number
-  expected_damage: number
+  expected_damage: number // raw, overkill included
+  expected_destroyed: number // models this weapon destroys, after the ones before it
+  expected_wounds_lost: number // overkill excluded
 }
 
 export interface SimulateResponse {
   attacker: string
   defender: string
-  target_model: string
+  defender_size: number
+  /** In the order attacks are allocated */
+  defender_models: { name: string; count: number; wounds: number }[]
+  defender_wounds: number
   results: WeaponResult[]
-  total_expected_damage: number
+  total_expected_damage: number // raw, overkill included
+  expected_destroyed: number
+  expected_wounds_lost: number
+  p_wiped: number
+  /** [k] = chance exactly k models are destroyed */
+  destroyed_distribution: number[]
 }

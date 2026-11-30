@@ -1,3 +1,5 @@
+from math import comb
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -22,9 +24,9 @@ def weapon_ids(client):
     return {(w["name"], w["profile"]): w["id"] for w in unit["weapons"]}
 
 
-def simulate(client, defender, weapons, **extra):
+def simulate(client, defender, weapons, attacker=SQUAD, **extra):
     return client.post("/api/simulate", json={
-        "attacker_id": SQUAD, "defender_id": defender, "weapons": weapons, **extra})
+        "attacker_id": attacker, "defender_id": defender, "weapons": weapons, **extra})
 
 
 def test_saturation_vs_walker(client, weapon_ids):
@@ -37,8 +39,11 @@ def test_saturation_vs_walker(client, weapon_ids):
     assert (r["hit_on"], r["wound_on"], r["save_on"]) == (3, 6, 3)
     # 2 attacks × 2/3 × 1/6 × 1/3 × 1 damage, for 2 models
     assert r["expected_damage"] == pytest.approx(2 * (2 * 2 / 3 * 1 / 6 * 1 / 3))
-    assert body["target_model"] == "Heavy Walker"
     assert body["total_expected_damage"] == pytest.approx(r["expected_damage"])
+    # 1 damage at a time into a 12-wound model with at most 4 attacks: nothing
+    # is wasted, so wounds lost matches raw damage.
+    assert body["expected_wounds_lost"] == pytest.approx(r["expected_damage"])
+    assert body["defender_models"] == [{"name": "Heavy Walker", "count": 1, "wounds": 12}]
 
 
 def test_torrent_and_dice_average(client, weapon_ids):
@@ -58,16 +63,34 @@ def test_total_sums_weapons(client, weapon_ids):
         sum(r["expected_damage"] for r in body["results"]))
 
 
-def test_default_target_is_rank_and_file(client, weapon_ids):
+def test_defender_makeup_and_size(client, weapon_ids):
     wid = weapon_ids[("Pulse Rifle", "Saturation")]
-    # Leader and Trooper both have 2 wounds; the tie goes to the later line.
-    assert simulate(client, SQUAD, [{"weapon_id": wid}]).json()["target_model"] == "Trooper"
+    body = simulate(client, SQUAD, [{"weapon_id": wid}]).json()
+    # From the unit composition; rank and file take attacks first.
+    assert body["defender_models"] == [
+        {"name": "Trooper", "count": 4, "wounds": 2}, {"name": "Squad Leader", "count": 1, "wounds": 2}]
+    assert (body["defender_size"], body["defender_wounds"]) == (5, 10)
+    body = simulate(client, SQUAD, [{"weapon_id": wid}], defender_size=10).json()
+    assert body["defender_models"][0]["count"] == 9
+    assert simulate(client, SQUAD, [{"weapon_id": wid}], defender_size=7).status_code == 422
 
 
-def test_choose_defender_model(client, weapon_ids):
-    wid = weapon_ids[("Pulse Rifle", "Saturation")]
-    body = simulate(client, SQUAD, [{"weapon_id": wid}], defender_model_line=1).json()
-    assert body["target_model"] == "Squad Leader"
+def test_overkill_not_carried_over(client):
+    walker = client.get(f"/api/units/{WALKER}").json()
+    cannon = next(w["id"] for w in walker["weapons"] if w["name"] == "Siege Cannon")
+    body = simulate(client, SQUAD, [{"weapon_id": cannon}], attacker=WALKER).json()
+    # D6+3 attacks; each gets through on 4+ to hit, 2+ to wound (S12 v T4) and
+    # a failed 6+ save (AP-3 on 3+): p = 1/2 x 5/6 x 5/6. Each one deals
+    # D3+3 damage to a 2-wound model, so kills exactly one, capped at 5.
+    p = 1 / 2 * 5 / 6 * 5 / 6
+    expected = sum(
+        1 / 6 * sum(comb(a, k) * p**k * (1 - p) ** (a - k) * min(k, 5) for k in range(a + 1))
+        for a in range(4, 10))
+    assert body["expected_destroyed"] == pytest.approx(expected)
+    assert body["expected_wounds_lost"] == pytest.approx(2 * expected)
+    assert body["total_expected_damage"] > 2 * body["expected_wounds_lost"]  # lots of overkill
+    assert sum(body["destroyed_distribution"]) == pytest.approx(1)
+    assert body["p_wiped"] == pytest.approx(body["destroyed_distribution"][5])
 
 
 def test_weapon_from_another_unit_rejected(client):

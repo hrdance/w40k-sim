@@ -272,7 +272,9 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--side, var(--pr
 
 .results-headline { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 12px; }
 .results-value { font-size: 2.6rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.results-value-small { font-size: 1.6rem; }
 .results-label { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+.kill-chances { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 0.85rem; }
 .results-summary { margin: 0; flex: 1; min-width: 220px; color: var(--muted); }
 .results-summary strong { color: var(--text); font-weight: 600; }
 .col-total { font-weight: 700; }

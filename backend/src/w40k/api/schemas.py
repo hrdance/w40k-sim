@@ -64,13 +64,16 @@ class SimulateWeapon(BaseModel):
 class SimulateRequest(BaseModel):
     attacker_id: str
     defender_id: str
-    defender_model_line: int | None = Field(
-        default=None, description="Which of the defender's model profiles to target; "
-                                  "defaults to the rank and file (fewest wounds)")
-    weapons: list[SimulateWeapon] = Field(min_length=1)
+    defender_size: int | None = Field(
+        default=None, ge=1, description="Defending unit size in models; defaults to the smallest")
+    weapons: list[SimulateWeapon] = Field(
+        min_length=1, description="Resolved in this order, as damage carries between weapons")
 
 
 class WeaponResult(ExpectedDamageResponse):
+    """Hit/wound/save figures are against the first model attacks are
+    allocated to. expected_damage is raw damage, overkill included."""
+
     weapon_id: int
     name: str
     profile: str | None
@@ -79,11 +82,25 @@ class WeaponResult(ExpectedDamageResponse):
     damage: str
     attacks_avg: float    # per model
     damage_avg: float
+    expected_destroyed: float     # models this weapon destroys, after the ones before it
+    expected_wounds_lost: float   # wounds it removes, overkill excluded
+
+
+class DefenderModel(BaseModel):
+    name: str
+    count: int
+    wounds: int
 
 
 class SimulateResponse(BaseModel):
     attacker: str
     defender: str
-    target_model: str
+    defender_size: int
+    defender_models: list[DefenderModel]   # in the order attacks are allocated
+    defender_wounds: int
     results: list[WeaponResult]
-    total_expected_damage: float
+    total_expected_damage: float           # raw, overkill included
+    expected_destroyed: float
+    expected_wounds_lost: float
+    p_wiped: float
+    destroyed_distribution: list[float]    # [k] = chance exactly k models are destroyed

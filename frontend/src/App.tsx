@@ -6,13 +6,12 @@ import { ResultsPanel } from './components/ResultsPanel/ResultsPanel'
 import { UnitCard } from './components/UnitCard'
 import { UnitPicker } from './components/UnitPicker/UnitPicker'
 import { WargearSelector, type WeaponSelection } from './components/WargearSelector/WargearSelector'
-import { defaultSelection, modelCounts, rankAndFile, totalWounds, unitSizes } from './loadout'
+import { defaultSelection, modelCounts, totalWounds, unitSizes } from './loadout'
 
 export default function App() {
   const [attackerId, setAttackerId] = useState<string | null>(null)
   const [defenderId, setDefenderId] = useState<string | null>(null)
   const [weapons, setWeapons] = useState<WeaponSelection>({})
-  const [targetLine, setTargetLine] = useState<number | null>(null)
   const [phase, setPhase] = useState<Phase>('shooting')
   // Chosen unit sizes; null means the smallest the unit can be taken at.
   const [attackerSize, setAttackerSize] = useState<number | null>(null)
@@ -60,13 +59,9 @@ export default function App() {
     if (id === defenderId) return
     setDefenderId(id)
     setDefenderSize(null)
-    setTargetLine(null)
     changed()
   }
 
-  // Default target: the rank-and-file profile, matching the backend.
-  const defenderModels = defender.data?.models ?? []
-  const effectiveTargetLine = targetLine ?? rankAndFile(defenderModels)?.line ?? null
   const defenderWounds =
     defenderUnit && effectiveDefenderSize ? totalWounds(defenderUnit, effectiveDefenderSize) : null
 
@@ -84,7 +79,7 @@ export default function App() {
     simulation.mutate({
       attacker_id: attackerId,
       defender_id: defenderId,
-      defender_model_line: effectiveTargetLine,
+      defender_size: effectiveDefenderSize,
       weapons: selected,
     })
   }
@@ -144,16 +139,14 @@ export default function App() {
             sizeNote={defenderWounds !== null && `${defenderWounds} wounds in total`}
           >
             <ModelTable
-              models={defenderModels}
+              models={defender.data?.models ?? []}
               counts={defenderUnit && effectiveDefenderSize ? modelCounts(defenderUnit, effectiveDefenderSize) : undefined}
-              selectedLine={effectiveTargetLine ?? undefined}
-              onSelectLine={(line) => {
-                setTargetLine(line)
-                changed()
-              }}
             />
-            {defenderModels.length > 1 && (
-              <p className="hint">Pick which model profile the attacks are made against.</p>
+            {(defender.data?.models.length ?? 0) > 1 && (
+              <p className="hint">
+                Attacks go to the rank and file first and leaders last. Damage beyond what a model has left
+                is lost.
+              </p>
             )}
           </UnitCard>
         </div>
@@ -166,7 +159,7 @@ export default function App() {
           {simulation.isError && <span className="error">{simulation.error.message}</span>}
         </div>
 
-        {simulation.data && <ResultsPanel result={simulation.data} defenderWounds={defenderWounds} />}
+        {simulation.data && <ResultsPanel result={simulation.data} />}
       </main>
     </div>
   )

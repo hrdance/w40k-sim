@@ -125,7 +125,9 @@ database: Postgres on RDS, with Alembic migrations.
 - [x] Dice values feed the engine as averages (exact for expected damage)
 - [ ] Re-rolls
 - [ ] Sustained Hits, Lethal Hits, Devastating Wounds, Feel No Pain
-- [ ] Unit level: multiple weapons, models killed, overkill
+- [x] Unit level: multiple weapons, models killed, overkill (`engine/allocation.py`:
+      exact distribution, rank and file first, no spill-over; check against
+      11th edition allocation in groups)
 - [ ] Monte Carlo simulation, checked against the analytical engine
 
 ## Target folder structure
