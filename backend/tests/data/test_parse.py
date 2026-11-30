@@ -94,7 +94,9 @@ def test_non_weapon_wargear_skipped_silently(export, units):
 
 
 def test_dice_values_and_bad_weapon(export, units):
-    [cannon] = units["Heavy Walker"].weapons  # "Weird Gun" has A="lots"
+    weapons = units["Heavy Walker"].weapons
+    assert "Weird Gun" not in [w.name for w in weapons]  # it has A="lots"
+    cannon = weapons[0]
     assert (cannon.attacks, cannon.damage) == ("D6+3", "D3+3")
     assert any("Weird Gun" in w for w in export.warnings)
 
@@ -107,3 +109,52 @@ def test_keywords_deduplicated(units):
 def test_costs_deduplicated(units):
     assert units["Line Squad"].costs == [(5, 90), (10, 180)]
     assert units["Heavy Walker"].costs == [(1, 200)]
+
+
+def _loadout(unit):
+    return [(d.model_line, d.group_line, d.count, d.raw_name) for d in unit.default_wargear]
+
+
+def test_loadout_text_keeps_sections_on_lines(units):
+    assert units["Line Squad"].loadout.split("\n") == [
+        "The Squad Leader is equipped with: flame pistol; Power Blade - Edge; combat shield.",
+        "Every Trooper model is equipped with: 1 Pulse Rifle; 1 plasma whip.",
+        "1 Heavy Gunner is equipped with: siege cannon.",
+        "Designer’s Note: Not a loadout.",
+    ]
+
+
+def test_loadout_per_model(units):
+    # Leader: case-insensitive matches; the shield isn't a weapon so isn't listed.
+    # Trooper: "plasma whip" isn't on the datasheet, so kept unmatched.
+    # "Heavy Gunner" isn't a model in this unit, so that section is dropped.
+    assert _loadout(units["Line Squad"]) == [
+        (1, 3, 1, "flame pistol"),
+        (1, 4, 1, "Power Blade - Edge"),
+        (2, 1, 1, "Pulse Rifle"),  # multi-profile weapon: matched by its group
+        (2, None, 1, "plasma whip"),
+    ]
+
+
+def test_unnumbered_wargear_grouped_by_name(units):
+    # Heavy Walker's rows have no line numbers (as some real datasheets do),
+    # use an en dash, and the lance's two profiles aren't adjacent.
+    assert [(w.name, w.profile, w.group_line) for w in units["Heavy Walker"].weapons] == [
+        ("Siege Cannon", None, 1),
+        ("Melta Lance", "focused", 2),
+        ("Melta Lance", "dispersed", 2),
+    ]
+
+
+def test_loadout_single_model_plural_and_commas(units):
+    # No <b> tags; "2 siege cannons" is plural; the last item uses a comma
+    # instead of ";". "weird gun" was skipped as a broken profile (already
+    # warned about), so it isn't listed again.
+    assert _loadout(units["Heavy Walker"]) == [(None, 1, 2, "siege cannons"), (None, 2, 1, "melta lance")]
+
+
+def test_loadout_warnings(export):
+    assert any("plasma whip" in w for w in export.warnings)
+    assert any("Heavy Gunner" in w for w in export.warnings)
+    assert not any("combat shield" in w.lower() for w in export.warnings)
+    assert not any("weird gun" in w for w in export.warnings)

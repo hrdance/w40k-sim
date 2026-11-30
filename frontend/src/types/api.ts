@@ -55,12 +55,21 @@ export interface WeaponProfile {
   keywords: WeaponKeyword[]
 }
 
+export interface DefaultWargear {
+  model_line: number | null // null = every model
+  group_line: number | null // matches WeaponProfile.group_line; null = not matched
+  count: number
+  raw_name: string
+}
+
 export interface UnitDetail extends UnitSummary {
   link: string | null
+  loadout: string | null
   models: ModelProfile[]
   weapons: WeaponProfile[]
   keywords: { keyword: string; is_faction_keyword: boolean }[]
   costs: { models: number; points: number }[]
+  default_wargear: DefaultWargear[]
 }
 
 export interface SimulateRequest {

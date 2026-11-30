@@ -33,6 +33,7 @@ class Unit(Base):
     name: Mapped[str] = mapped_column(index=True)
     role: Mapped[str | None]
     link: Mapped[str | None]
+    loadout: Mapped[str | None]       # default loadout as plain text, a line per section
 
     faction: Mapped[Faction] = relationship(back_populates="units")
     models: Mapped[list["UnitModel"]] = relationship(
@@ -42,6 +43,8 @@ class Unit(Base):
     keywords: Mapped[list["UnitKeyword"]] = relationship(cascade="all, delete-orphan")
     costs: Mapped[list["UnitCost"]] = relationship(
         order_by="UnitCost.models", cascade="all, delete-orphan")
+    default_wargear: Mapped[list["DefaultWargear"]] = relationship(
+        order_by="DefaultWargear.id", cascade="all, delete-orphan")
 
 
 class UnitModel(Base):
@@ -118,6 +121,20 @@ class UnitCost(Base):
     unit_id: Mapped[str] = mapped_column(ForeignKey("units.id"), index=True)
     models: Mapped[int]
     points: Mapped[int]
+
+
+class DefaultWargear(Base):
+    """A weapon some of a unit's models carry by default, parsed from the
+    datasheet's loadout text, e.g. "Every Trooper is equipped with: 1 lasgun"."""
+
+    __tablename__ = "default_wargear"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    unit_id: Mapped[str] = mapped_column(ForeignKey("units.id"), index=True)
+    model_line: Mapped[int | None]    # UnitModel.line; None = every model
+    group_line: Mapped[int | None]    # Weapon.group_line (all its profiles); None = no match
+    count: Mapped[int]                # how many each model carries
+    raw_name: Mapped[str]             # as written in the loadout
 
 
 class ImportInfo(Base):

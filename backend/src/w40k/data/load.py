@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from w40k.config import Settings
 from w40k.data.parse import parse_export
 from w40k.db.models import (
-    Base, Faction, ImportInfo, Unit, UnitCost, UnitKeyword, UnitModel, Weapon, WeaponKeyword,
+    Base, DefaultWargear, Faction, ImportInfo, Unit, UnitCost, UnitKeyword, UnitModel, Weapon, WeaponKeyword,
 )
 
 log = logging.getLogger(__name__)
@@ -78,7 +78,7 @@ def build_database(csv_dir: Path, db_path: Path) -> ImportSummary:
 
 def _to_row(u) -> Unit:
     return Unit(
-        id=u.id, faction_id=u.faction_id, name=u.name, role=u.role, link=u.link,
+        id=u.id, faction_id=u.faction_id, name=u.name, role=u.role, link=u.link, loadout=u.loadout,
         models=[UnitModel(**vars(m)) for m in u.models],
         weapons=[
             Weapon(
@@ -89,6 +89,7 @@ def _to_row(u) -> Unit:
         ],
         keywords=[UnitKeyword(keyword=k, is_faction_keyword=f) for k, f in u.keywords],
         costs=[UnitCost(models=n, points=p) for n, p in u.costs],
+        default_wargear=[DefaultWargear(**vars(d)) for d in u.default_wargear],
     )
 
 

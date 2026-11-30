@@ -12,7 +12,7 @@ def test_build_database(settings, tmp_path):
     path = tmp_path / "out.db"
     summary = build_database(settings.csv_dir, path)
 
-    assert (summary.units, summary.weapons) == (2, 5)
+    assert (summary.units, summary.weapons) == (2, 7)
     assert path.exists()
     assert not path.with_name("out.db.building").exists()
 
@@ -26,6 +26,9 @@ def test_build_database(settings, tmp_path):
             ("Pulse Rifle", "Focused"), ("Pulse Rifle", "Saturation")]
         blade = s.scalars(select(Weapon).where(Weapon.name == "Power Blade - Edge")).one()
         assert [k.name for k in blade.keywords] == ["anti", "lethal hits"]
+        assert squad.loadout.startswith("The Squad Leader is equipped with:")
+        assert [(d.model_line, d.group_line, d.raw_name) for d in squad.default_wargear][:2] == [
+            (1, 3, "flame pistol"), (1, 4, "Power Blade - Edge")]
         assert s.scalars(select(ImportInfo)).one().source_stamp == "2026-11-23 01:43:36"
     db.close()
 

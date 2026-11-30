@@ -74,12 +74,21 @@ class CostOut(Out):
     points: int
 
 
+class DefaultWargearOut(Out):
+    model_line: int | None   # None = every model
+    group_line: int | None   # matches WeaponOut.group_line; None = not matched
+    count: int
+    raw_name: str
+
+
 class UnitDetail(UnitSummary):
     link: str | None
+    loadout: str | None
     models: list[ModelOut]
     weapons: list[WeaponOut]
     keywords: list[UnitKeywordOut]
     costs: list[CostOut]
+    default_wargear: list[DefaultWargearOut]
 
 
 @router.get("/factions")
@@ -113,6 +122,7 @@ def get_unit(unit_id: str, session: SessionDep) -> UnitDetail:
             selectinload(Unit.weapons).selectinload(Weapon.keywords),
             selectinload(Unit.keywords),
             selectinload(Unit.costs),
+            selectinload(Unit.default_wargear),
         )
     )
     unit = session.scalars(stmt).first()

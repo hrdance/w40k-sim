@@ -79,6 +79,26 @@ h2, h3, h4 { margin: 0; }
 .header-meta { font-size: 0.8rem; opacity: 0.8; display: flex; gap: 12px; }
 .status { padding: 2px 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); }
 .status-error { background: var(--error); color: #fff; }
+.phase-toggle {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.phase-toggle button {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 4px 14px;
+  border-radius: 99px;
+  cursor: pointer;
+  opacity: 0.75;
+}
+.phase-toggle button:hover { opacity: 1; }
+.phase-toggle button.active { background: var(--primary); color: var(--primary-text); opacity: 1; font-weight: 600; }
+.phase-toggle button:focus-visible { outline: 2px solid var(--header-text); outline-offset: 1px; }
 
 /* ---------- Sidebar: two equal halves, each with its own scrolling list ---------- */
 .sidebar {

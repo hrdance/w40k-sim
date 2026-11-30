@@ -47,6 +47,9 @@ def test_unit_detail(client):
     assert (rifle["name"], rifle["profile"], rifle["attacks"]) == ("Pulse Rifle", "Saturation", "2")
     assert [k["name"] for k in rifle["keywords"]] == ["assault", "rapid fire"]
     assert unit["costs"] == [{"models": 5, "points": 90}, {"models": 10, "points": 180}]
+    assert unit["loadout"].startswith("The Squad Leader is equipped with:")
+    assert unit["default_wargear"][2] == {
+        "model_line": 2, "group_line": 1, "count": 1, "raw_name": "Pulse Rifle"}
 
 
 def test_unknown_unit_404(client):

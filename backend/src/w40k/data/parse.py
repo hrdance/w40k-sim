@@ -55,16 +55,27 @@ class ParsedWeapon:
 
 
 @dataclass
+class ParsedLoadoutItem:
+    """One weapon a model carries by default, from the datasheet's loadout."""
+    model_line: int | None   # None = every model in the unit
+    group_line: int | None   # the matching weapon's group_line; None = no match
+    count: int
+    raw_name: str
+
+
+@dataclass
 class ParsedUnit:
     id: str
     faction_id: str
     name: str
     role: str | None
     link: str | None
+    loadout: str | None = None   # the loadout as plain text, one line per section
     models: list[ParsedModel] = field(default_factory=list)
     weapons: list[ParsedWeapon] = field(default_factory=list)
     keywords: list[tuple[str, bool]] = field(default_factory=list)  # (keyword, is_faction)
     costs: list[tuple[int, int]] = field(default_factory=list)      # (models, points)
+    default_wargear: list[ParsedLoadoutItem] = field(default_factory=list)
 
 
 @dataclass
@@ -164,14 +175,29 @@ def _parse_models(rows: list[dict[str, str]], unit: ParsedUnit, warnings: list[s
         ))
 
 
+# Multi-profile weapons are named "Plasma gun - standard"; the real export
+# uses an en dash, the test fixtures a hyphen.
+_PROFILE_SEP = re.compile(r"\s+[-–]\s+")
+
+
 def _parse_weapons(rows: list[dict[str, str]], unit: ParsedUnit, warnings: list[str]) -> None:
-    # Profiles of one weapon are consecutive rows; line_in_wargear restarts at
-    # 1 for each new weapon. Group them so we know which ones are multi-mode.
     groups: list[list[dict[str, str]]] = []
-    for r in sorted(rows, key=lambda r: to_int(r["line"]) or 0):
-        if not groups or r.get("line_in_wargear") in ("", "1"):
-            groups.append([])
-        groups[-1].append(r)
+    if all(to_int(r["line"]) is not None for r in rows):
+        # Profiles of one weapon are consecutive rows; line_in_wargear restarts
+        # at 1 for each new weapon. Group them so we know which are multi-mode.
+        for r in sorted(rows, key=lambda r: to_int(r["line"]) or 0):
+            if not groups or r.get("line_in_wargear") in ("", "1"):
+                groups.append([])
+            groups[-1].append(r)
+    else:
+        # Some datasheets have no line numbers and line_in_wargear is always 1,
+        # with a weapon's profiles not always adjacent. Number the rows in file
+        # order and group profiles by the name before the dash instead.
+        by_base: dict[str, list[dict[str, str]]] = {}
+        for i, r in enumerate(rows, 1):
+            base = _PROFILE_SEP.split(r["name"])[0].lower()
+            by_base.setdefault(base, []).append({**r, "line": str(i)})
+        groups = list(by_base.values())
 
     for group in groups:
         group_line = to_int(group[0]["line"]) or 0
@@ -181,8 +207,8 @@ def _parse_weapons(rows: list[dict[str, str]], unit: ParsedUnit, warnings: list[
                 continue  # non-weapon wargear, e.g. shields, has no profile
 
             name, profile = r["name"], None
-            if len(group) > 1 and " - " in name:
-                name, profile = name.rsplit(" - ", 1)
+            if len(group) > 1 and (parts := _PROFILE_SEP.split(name)) and len(parts) > 1:
+                name, profile = " - ".join(parts[:-1]), parts[-1]
 
             attacks, damage = to_dice(r["A"]), to_dice(r["D"])
             strength = to_int(r["S"])
@@ -204,6 +230,115 @@ def _parse_weapons(rows: list[dict[str, str]], unit: ParsedUnit, warnings: list[
                 damage=damage,
                 keywords=parse_keywords(r.get("description", "")),
             ))
+
+
+# Loadouts are prose, e.g.
+#   <b>The Squad Leader is equipped with:</b> 1 bolt pistol; 1 power sword.
+#   <br><br><b>Every Trooper is equipped with:</b> 1 lasgun.
+# Each section is on its own line once the HTML is gone: a heading naming
+# which models it covers, then a ";"-separated list of "[count] name".
+
+_EQUIPPED = re.compile(r"^(.*?)\s+(?:is|are)(?:\s+both)?\s+equipped\s+with:\s*(.*)$", re.I)
+_ALL_MODELS = re.compile(r"(?:this|every|each)\s+(?:model|unit)(?:\s+in\s+this\s+unit)?", re.I)
+_HEADING_PREFIX = re.compile(r"^(?:the|every(?:\s+other)?|each|an?|one|\d+(?:\s+other)?)\s+", re.I)
+_HEADING_SUFFIX = re.compile(r"\s+models?$", re.I)
+_LEADING_COUNT = re.compile(r"^(\d+)\s*x?\s+", re.I)
+_NOTHING = {"nothing", "none", "no weapons"}
+
+
+def loadout_text(text: str) -> str | None:
+    """Loadout HTML as plain text, one line per section."""
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.I)
+    lines = (strip_html(line) for line in text.split("\n"))
+    return "\n".join(line for line in lines if line) or None
+
+
+def _name_keys(name: str) -> list[str]:
+    """Ways a weapon name might be written: case and apostrophes vary, and
+    loadouts use plurals ("2 lascannons") and the odd stray space."""
+    key = " ".join(name.lower().replace("’", "'").split())
+    # Singular forms: of the last word ("lascannons") and of every word
+    # ("Sisters Repentia" vs "Sister Repentia").
+    keys = [key]
+    for suffix in ("es", "s"):
+        if key.endswith(suffix):
+            keys.append(key[: -len(suffix)])
+    keys.append(" ".join(w[:-1] if w.endswith("s") and len(w) > 3 else w for w in key.split()))
+    keys += [k.replace(" ", "").replace("-", "") for k in list(keys)]
+    return keys
+
+
+def _model_lines(heading: str, unit: ParsedUnit) -> list[int | None] | None:
+    """Which model profiles a heading covers: [None] for every model, or the
+    matching lines. None if the heading names models we can't find."""
+    heading = heading.strip()
+    if _ALL_MODELS.fullmatch(heading):
+        return [None]
+    if len(unit.models) == 1:
+        return [None]  # only one profile, so whoever it names, it's them
+
+    by_name: dict[str, int] = {}
+    for m in unit.models:
+        for k in _name_keys(m.name):
+            by_name.setdefault(k, m.line)
+
+    def find(part: str) -> int | None:
+        part = _HEADING_SUFFIX.sub("", _HEADING_PREFIX.sub("", part.strip()))
+        return next((by_name[k] for k in _name_keys(part) if k in by_name), None)
+
+    if (line := find(heading)) is not None:
+        return [line]
+    # "The Master of Ordnance and Officer of the Fleet", "X, Y and Z"
+    lines = [find(p) for p in re.split(r",\s*|\s+and\s+", heading)]
+    if lines and all(line is not None for line in lines):
+        return lines
+    return None
+
+
+def _parse_loadout(wargear: list[dict[str, str]], unit: ParsedUnit, warnings: list[str]) -> None:
+    """Fill unit.default_wargear from unit.loadout. Needs models and weapons
+    parsed first, to match names against."""
+    weapon_by_name: dict[str, int] = {}
+    for w in unit.weapons:
+        for k in _name_keys(w.name):
+            weapon_by_name.setdefault(k, w.group_line)
+    # Wargear rows that aren't weapons (shields, hulls), or were skipped as
+    # broken (already warned about): expected in a loadout, nothing to link.
+    other_wargear = {k for r in wargear for part in _PROFILE_SEP.split(r["name"])[:1]
+                     for k in _name_keys(part)}
+
+    for line in (unit.loadout or "").split("\n"):
+        if not (m := _EQUIPPED.match(line)):
+            continue  # designer's notes, leader rules, etc.
+        model_lines = _model_lines(m[1], unit)
+        if model_lines is None:
+            warnings.append(f"{unit.name}: loadout names unknown models {m[1]!r}")
+            continue
+
+        def lookup(name: str) -> int | None:
+            return next((weapon_by_name[k] for k in _name_keys(name) if k in weapon_by_name), None)
+
+        items = re.split(r"\.(?:\s|$)", m[2], maxsplit=1)[0].split(";")
+        # A few lists use commas instead: "scything talons, gaping maw".
+        items = [part for item in items
+                 for part in ([item] if "," not in item or lookup(item) is not None
+                              else item.split(","))]
+        for item in items:
+            item = item.strip().rstrip(".").strip()
+            if not item or item.lower() in _NOTHING:
+                continue
+            count = 1
+            if c := _LEADING_COUNT.match(item):
+                count, item = int(c[1]), item[c.end():]
+
+            group_line = lookup(item)
+            if group_line is None:
+                if any(k in other_wargear for k in _name_keys(item)):
+                    continue
+                warnings.append(f"{unit.name}: loadout weapon {item!r} not found")
+            for model_line in model_lines:
+                unit.default_wargear.append(
+                    ParsedLoadoutItem(model_line, group_line, count, item))
 
 
 def _group_by_unit(rows: list[dict[str, str]]) -> dict[str, list[dict[str, str]]]:
@@ -234,9 +369,11 @@ def parse_export(csv_dir: Path) -> ParsedExport:
             name=r["name"],
             role=r.get("role") or None,
             link=r.get("link") or None,
+            loadout=loadout_text(r.get("loadout", "")),
         )
         _parse_models(models.get(unit.id, []), unit, warnings)
         _parse_weapons(weapons.get(unit.id, []), unit, warnings)
+        _parse_loadout(weapons.get(unit.id, []), unit, warnings)
 
         # The same keyword can be listed per model; keep each one once.
         seen_kw: dict[str, bool] = {}

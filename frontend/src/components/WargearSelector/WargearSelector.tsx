@@ -1,18 +1,20 @@
 import { ap, roll } from '../../format'
 import type { WeaponProfile } from '../../types/api'
+import type { Phase } from '../Header'
 
 /** weapon id -> number of models firing it */
 export type WeaponSelection = Record<number, number>
 
 interface Props {
   weapons: WeaponProfile[]
+  phase: Phase
   selection: WeaponSelection
   onChange: (next: WeaponSelection) => void
 }
 
-/** The attacker's weapons, split into ranged and melee, with a checkbox and
- *  "models firing" count for each profile. */
-export function WargearSelector({ weapons, selection, onChange }: Props) {
+/** The attacker's weapons for the current phase (ranged for shooting, melee
+ *  for melee), with a checkbox and "models firing" count for each profile. */
+export function WargearSelector({ weapons, phase, selection, onChange }: Props) {
   const toggle = (id: number) => {
     const next = { ...selection }
     if (next[id]) delete next[id]
@@ -23,11 +25,13 @@ export function WargearSelector({ weapons, selection, onChange }: Props) {
     onChange({ ...selection, [id]: Math.max(1, Math.min(100, count || 1)) })
 
   const sections = [
-    { title: 'Ranged weapons', items: weapons.filter((w) => w.type === 'ranged') },
-    { title: 'Melee weapons', items: weapons.filter((w) => w.type === 'melee') },
+    phase === 'shooting'
+      ? { title: 'Ranged weapons', items: weapons.filter((w) => w.type === 'ranged') }
+      : { title: 'Melee weapons', items: weapons.filter((w) => w.type === 'melee') },
   ].filter((s) => s.items.length > 0)
 
-  if (sections.length === 0) return <p className="muted">This unit has no weapon profiles.</p>
+  if (sections.length === 0)
+    return <p className="muted">This unit has no {phase === 'shooting' ? 'ranged' : 'melee'} weapons.</p>
 
   return (
     <div className="table-scroll">

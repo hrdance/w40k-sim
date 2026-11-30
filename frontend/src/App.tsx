@@ -1,21 +1,33 @@
 import { useState } from 'react'
 import { useSimulate, useUnit } from './api/hooks'
-import { Header } from './components/Header'
+import { Header, type Phase } from './components/Header'
 import { ModelTable } from './components/ModelTable'
 import { ResultsPanel } from './components/ResultsPanel/ResultsPanel'
 import { UnitCard } from './components/UnitCard'
 import { UnitPicker } from './components/UnitPicker/UnitPicker'
 import { WargearSelector, type WeaponSelection } from './components/WargearSelector/WargearSelector'
+import { defaultSelection } from './loadout'
 
 export default function App() {
   const [attackerId, setAttackerId] = useState<string | null>(null)
   const [defenderId, setDefenderId] = useState<string | null>(null)
   const [weapons, setWeapons] = useState<WeaponSelection>({})
   const [targetLine, setTargetLine] = useState<number | null>(null)
+  const [phase, setPhase] = useState<Phase>('shooting')
 
   const attacker = useUnit(attackerId)
   const defender = useUnit(defenderId)
   const simulation = useSimulate()
+
+  // Start each attacker (and each phase) on its default loadout, once its
+  // data has loaded. Done during render rather than in an effect so the
+  // first paint already shows the ticks.
+  const [defaultsFor, setDefaultsFor] = useState<string | null>(null)
+  const defaultsKey = attacker.data && attacker.data.id === attackerId ? `${attackerId}:${phase}` : null
+  if (attacker.data && defaultsKey && defaultsKey !== defaultsFor) {
+    setDefaultsFor(defaultsKey)
+    setWeapons(defaultSelection(attacker.data, phase))
+  }
 
   // Any change to the inputs makes the last result out of date, so clear it.
   const changed = () => simulation.reset()
@@ -23,6 +35,15 @@ export default function App() {
   const chooseAttacker = (id: string) => {
     if (id === attackerId) return
     setAttackerId(id)
+    setWeapons({})
+    changed()
+  }
+  // Switching phase hides the other phase's weapons, so drop the selection
+  // rather than silently simulating weapons the user can no longer see; the
+  // new phase's defaults are filled in above.
+  const choosePhase = (next: Phase) => {
+    if (next === phase) return
+    setPhase(next)
     setWeapons({})
     changed()
   }
@@ -64,7 +85,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <Header />
+      <Header phase={phase} onPhaseChange={choosePhase} />
 
       <aside className="sidebar">
         <UnitPicker title="Attacker" side="attacker" selectedId={attackerId} onSelect={chooseAttacker} />
@@ -85,6 +106,7 @@ export default function App() {
             <h4 className="card-subheading">Weapons</h4>
             <WargearSelector
               weapons={attacker.data?.weapons ?? []}
+              phase={phase}
               selection={weapons}
               onChange={(next) => {
                 setWeapons(next)
