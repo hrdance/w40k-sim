@@ -1,12 +1,18 @@
-import { useState } from 'react'
-import { useSimulate, useUnit } from './api/hooks'
+import { useCallback, useState } from 'react'
+import { useSimulation, useUnit } from './api/hooks'
 import { Header, type Phase } from './components/Header'
 import { ModelTable } from './components/ModelTable'
+import { PickerOverlay, ResultsBar, ResultsSheet, UnitButton } from './components/Phone/Phone'
 import { ResultsPanel } from './components/ResultsPanel/ResultsPanel'
 import { UnitCard } from './components/UnitCard'
 import { UnitPicker } from './components/UnitPicker/UnitPicker'
 import { WargearSelector, type WeaponSelection } from './components/WargearSelector/WargearSelector'
+import { useRecentUnits } from './hooks/recentUnits'
+import { PHONE_QUERY, useDebounced, useMediaQuery } from './hooks/ui'
 import { defaultSelection, modelCounts, totalWounds, unitSizes } from './loadout'
+import type { SimulateRequest, UnitSummary } from './types/api'
+
+type Side = 'attacker' | 'defender'
 
 export default function App() {
   const [attackerId, setAttackerId] = useState<string | null>(null)
@@ -17,9 +23,15 @@ export default function App() {
   const [attackerSize, setAttackerSize] = useState<number | null>(null)
   const [defenderSize, setDefenderSize] = useState<number | null>(null)
 
+  const isPhone = useMediaQuery(PHONE_QUERY)
+  const [picking, setPicking] = useState<Side | null>(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const { recent, remember } = useRecentUnits()
+  const closePicker = useCallback(() => setPicking(null), [])
+  const closeSheet = useCallback(() => setSheetOpen(false), [])
+
   const attacker = useUnit(attackerId)
   const defender = useUnit(defenderId)
-  const simulation = useSimulate()
 
   const attackerUnit = attacker.data?.id === attackerId ? attacker.data : undefined
   const defenderUnit = defender.data?.id === defenderId ? defender.data : undefined
@@ -36,15 +48,12 @@ export default function App() {
     setWeapons(defaultSelection(attackerUnit, phase, effectiveAttackerSize))
   }
 
-  // Any change to the inputs makes the last result out of date, so clear it.
-  const changed = () => simulation.reset()
-
-  const chooseAttacker = (id: string) => {
-    if (id === attackerId) return
-    setAttackerId(id)
+  const chooseAttacker = (unit: UnitSummary) => {
+    remember(unit)
+    if (unit.id === attackerId) return
+    setAttackerId(unit.id)
     setAttackerSize(null)
     setWeapons({})
-    changed()
   }
   // Switching phase hides the other phase's weapons, so drop the selection
   // rather than silently simulating weapons the user can no longer see; the
@@ -53,13 +62,22 @@ export default function App() {
     if (next === phase) return
     setPhase(next)
     setWeapons({})
-    changed()
   }
-  const chooseDefender = (id: string) => {
-    if (id === defenderId) return
-    setDefenderId(id)
+  const chooseDefender = (unit: UnitSummary) => {
+    remember(unit)
+    if (unit.id === defenderId) return
+    setDefenderId(unit.id)
     setDefenderSize(null)
-    changed()
+  }
+  // The new attacker starts on its default loadout, even when both sides
+  // were the same unit.
+  const swap = () => {
+    setAttackerId(defenderId)
+    setDefenderId(attackerId)
+    setAttackerSize(defenderSize)
+    setDefenderSize(attackerSize)
+    setWeapons({})
+    setDefaultsFor(null)
   }
 
   const defenderWounds =
@@ -70,19 +88,155 @@ export default function App() {
     ? 'Choose an attacking unit'
     : !defenderId
       ? 'Choose a defending unit'
-      : selected.length === 0
-        ? 'Select at least one weapon'
-        : null
+      : !attackerUnit || !defenderUnit
+        ? 'Loading units…'
+        : selected.length === 0
+          ? 'Select at least one weapon'
+          : null
 
-  const calculate = () => {
-    if (missing || !attackerId || !defenderId) return
-    simulation.mutate({
-      attacker_id: attackerId,
-      defender_id: defenderId,
-      defender_size: effectiveDefenderSize,
-      weapons: selected,
-    })
-  }
+  // Recalculate whenever the inputs change, once they've settled for a
+  // moment (so typing a count or tapping a stepper doesn't send a request
+  // per keystroke). The request travels as a string so the debounce can
+  // tell when it really changed.
+  const requestKey =
+    missing || !attackerId || !defenderId
+      ? null
+      : JSON.stringify({
+          attacker_id: attackerId,
+          defender_id: defenderId,
+          defender_size: effectiveDefenderSize,
+          weapons: selected,
+        } satisfies SimulateRequest)
+  const settledKey = useDebounced(requestKey, 250)
+  const simulation = useSimulation(settledKey && requestKey ? (JSON.parse(settledKey) as SimulateRequest) : null)
+  const result = requestKey ? simulation.data : undefined
+  const updating = requestKey !== null && (settledKey !== requestKey || simulation.isFetching)
+
+  const attackerCard = (
+    <UnitCard
+      side="attacker"
+      label="Attacker"
+      unit={attacker.data}
+      isLoading={attacker.isFetching && !attacker.data}
+      error={attacker.error}
+      emptyText={isPhone ? 'Choose an attacking unit above.' : 'Choose an attacking unit from the sidebar.'}
+      size={effectiveAttackerSize ?? undefined}
+      onSizeChange={setAttackerSize}
+      compact={isPhone}
+    >
+      <ModelTable
+        models={attacker.data?.models ?? []}
+        counts={attackerUnit && effectiveAttackerSize ? modelCounts(attackerUnit, effectiveAttackerSize) : undefined}
+        compact={isPhone}
+      />
+      <h4 className="card-subheading">Weapons</h4>
+      <WargearSelector
+        weapons={attacker.data?.weapons ?? []}
+        phase={phase}
+        selection={weapons}
+        onChange={setWeapons}
+        compact={isPhone}
+      />
+    </UnitCard>
+  )
+
+  const defenderCard = (
+    <UnitCard
+      side="defender"
+      label="Defender"
+      unit={defender.data}
+      isLoading={defender.isFetching && !defender.data}
+      error={defender.error}
+      emptyText={isPhone ? 'Choose a defending unit above.' : 'Choose a defending unit from the sidebar.'}
+      size={effectiveDefenderSize ?? undefined}
+      onSizeChange={setDefenderSize}
+      sizeNote={defenderWounds !== null && `${defenderWounds} wounds in total`}
+      compact={isPhone}
+    >
+      <ModelTable
+        models={defender.data?.models ?? []}
+        counts={defenderUnit && effectiveDefenderSize ? modelCounts(defenderUnit, effectiveDefenderSize) : undefined}
+        compact={isPhone}
+      />
+      {(defender.data?.models.length ?? 0) > 1 && (
+        <p className="hint">
+          Attacks go to the rank and file first and leaders last. Damage beyond what a model has left is lost.
+        </p>
+      )}
+    </UnitCard>
+  )
+
+  if (isPhone)
+    return (
+      <div className="app-phone">
+        <Header phase={phase} onPhaseChange={choosePhase} />
+
+        <div className="unit-bar">
+          <UnitButton
+            side="attacker"
+            label="Attacker"
+            name={attacker.data?.name ?? (attackerId ? 'Loading…' : 'Choose a unit')}
+            onClick={() => setPicking('attacker')}
+          />
+          <div className="unit-bar-row">
+            <UnitButton
+              side="defender"
+              label="Defender"
+              name={defender.data?.name ?? (defenderId ? 'Loading…' : 'Choose a unit')}
+              onClick={() => setPicking('defender')}
+            />
+            <button
+              type="button"
+              className="icon-button swap-button"
+              aria-label="Swap attacker and defender"
+              title="Swap attacker and defender"
+              onClick={swap}
+            >
+              ⇅
+            </button>
+          </div>
+        </div>
+
+        <main className="phone-main">
+          {attackerCard}
+          {defenderCard}
+          <p className="phone-credit muted">
+            Data{' '}
+            <a href="https://wahapedia.ru/wh40k11ed/the-rules/data-export" target="_blank" rel="noreferrer">
+              powered by Wahapedia
+            </a>
+          </p>
+        </main>
+
+        <ResultsBar
+          result={result}
+          missing={missing}
+          error={simulation.error}
+          updating={updating}
+          onOpen={() => setSheetOpen(true)}
+        />
+
+        <PickerOverlay
+          side="attacker"
+          title="Attacker"
+          open={picking === 'attacker'}
+          selectedId={attackerId}
+          recent={recent}
+          onSelect={chooseAttacker}
+          onClose={closePicker}
+        />
+        <PickerOverlay
+          side="defender"
+          title="Defender"
+          open={picking === 'defender'}
+          selectedId={defenderId}
+          recent={recent}
+          onSelect={chooseDefender}
+          onClose={closePicker}
+        />
+        {sheetOpen && result && <ResultsSheet result={result} stale={updating} onClose={closeSheet} />}
+      </div>
+    )
 
   return (
     <div className="app">
@@ -94,77 +248,28 @@ export default function App() {
       </aside>
 
       <main className="main">
-        {/* The unit cards scroll on their own so the button and results
-            below them always stay on screen. */}
+        {/* The unit cards scroll on their own so the results below them
+            always stay on screen. */}
         <div className="main-scroll">
           <div className="cards">
-            <UnitCard
-              side="attacker"
-              label="Attacker"
-              unit={attacker.data}
-              isLoading={attacker.isFetching && !attacker.data}
-              error={attacker.error}
-              emptyText="Choose an attacking unit from the sidebar."
-              size={effectiveAttackerSize ?? undefined}
-              onSizeChange={(n) => {
-                setAttackerSize(n)
-                changed()
-              }}
-            >
-              <ModelTable
-                models={attacker.data?.models ?? []}
-                counts={attackerUnit && effectiveAttackerSize ? modelCounts(attackerUnit, effectiveAttackerSize) : undefined}
-              />
-              <h4 className="card-subheading">Weapons</h4>
-              <WargearSelector
-                weapons={attacker.data?.weapons ?? []}
-                phase={phase}
-                selection={weapons}
-                onChange={(next) => {
-                  setWeapons(next)
-                  changed()
-                }}
-              />
-            </UnitCard>
-
-            <UnitCard
-              side="defender"
-              label="Defender"
-              unit={defender.data}
-              isLoading={defender.isFetching && !defender.data}
-              error={defender.error}
-              emptyText="Choose a defending unit from the sidebar."
-              size={effectiveDefenderSize ?? undefined}
-              onSizeChange={(n) => {
-                setDefenderSize(n)
-                changed()
-              }}
-              sizeNote={defenderWounds !== null && `${defenderWounds} wounds in total`}
-            >
-              <ModelTable
-                models={defender.data?.models ?? []}
-                counts={defenderUnit && effectiveDefenderSize ? modelCounts(defenderUnit, effectiveDefenderSize) : undefined}
-              />
-              {(defender.data?.models.length ?? 0) > 1 && (
-                <p className="hint">
-                  Attacks go to the rank and file first and leaders last. Damage beyond what a model has left
-                  is lost.
-                </p>
-              )}
-            </UnitCard>
+            {attackerCard}
+            {defenderCard}
           </div>
         </div>
 
         <div className="results-dock">
-          <div className="actions">
-            <button type="button" className="primary" onClick={calculate} disabled={!!missing || simulation.isPending}>
-              {simulation.isPending ? 'Calculating…' : 'Calculate expected damage'}
-            </button>
-            {missing && <span className="muted">{missing}</span>}
-            {simulation.isError && <span className="error">{simulation.error.message}</span>}
-          </div>
-
-          {simulation.data && <ResultsPanel result={simulation.data} />}
+          {result ? (
+            <ResultsPanel result={result} stale={updating} />
+          ) : (
+            <p className="results-status" aria-live="polite">
+              {simulation.isError ? (
+                <span className="error">{simulation.error.message}</span>
+              ) : (
+                <span className="muted">{missing ?? 'Calculating…'}</span>
+              )}
+            </p>
+          )}
+          {result && simulation.isError && <p className="error results-status">{simulation.error.message}</p>}
         </div>
       </main>
     </div>
