@@ -1,7 +1,8 @@
 // TanStack Query hooks: each one fetches, caches and tracks loading/error
 // state for one kind of API data, so components don't manage that themselves.
 
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import type { SimulateRequest } from '../types/api'
 import { api } from './client'
 
 // Unit data only changes when the backend imports a new export, so cached
@@ -39,6 +40,16 @@ export function useUnit(id: string | null) {
   })
 }
 
-export function useSimulate() {
-  return useMutation({ mutationFn: api.simulate })
+/** Runs a simulation whenever the request changes; null means the inputs
+ *  aren't complete yet. While a new result loads, the last one stays in
+ *  `data` (with `isPlaceholderData` set) so the results don't flicker. */
+export function useSimulation(request: SimulateRequest | null) {
+  return useQuery({
+    queryKey: ['simulate', request],
+    queryFn: () => api.simulate(request!),
+    enabled: request !== null,
+    placeholderData: keepPreviousData,
+    staleTime: FIVE_MINUTES,
+    retry: 1,
+  })
 }

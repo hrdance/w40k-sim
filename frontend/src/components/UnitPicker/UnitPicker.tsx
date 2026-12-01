@@ -1,17 +1,22 @@
 import { useMemo, useState } from 'react'
 import { useFactions, useHealth, useUnits } from '../../api/hooks'
+import type { UnitSummary } from '../../types/api'
 
 interface Props {
   title: string
   side: 'attacker' | 'defender'
   selectedId: string | null
-  onSelect: (id: string) => void
+  onSelect: (unit: UnitSummary) => void
+  /** Recently picked units (any faction), listed above the search results
+   *  while the search box is empty. */
+  recent?: UnitSummary[]
 }
 
 const DEFAULT_FACTION = 'SM' // Space Marines
 
-/** Sidebar panel: pick a faction, search its units, choose one. */
-export function UnitPicker({ title, side, selectedId, onSelect }: Props) {
+/** Pick a faction, search its units, choose one. Used in the desktop
+ *  sidebar and in the phone layout's full-screen picker. */
+export function UnitPicker({ title, side, selectedId, onSelect, recent }: Props) {
   const ready = useHealth().data?.status === 'ok'
   const factions = useFactions(ready)
   const [chosenFaction, setChosenFaction] = useState<string | null>(null)
@@ -60,24 +65,41 @@ export function UnitPicker({ title, side, selectedId, onSelect }: Props) {
       </div>
 
       <ul className="picker-list">
+        {recent && recent.length > 0 && !query.trim() && (
+          <>
+            <li className="picker-section">Recent</li>
+            {recent.map((u) => (
+              <li key={`recent-${u.id}`}>
+                <PickerItem unit={u} selected={u.id === selectedId} onSelect={onSelect} />
+              </li>
+            ))}
+            <li className="picker-section">{factions.data?.find((f) => f.id === factionId)?.name ?? 'Units'}</li>
+          </>
+        )}
         {!ready && <li className="picker-empty">Waiting for unit data…</li>}
         {units.isPending && factionId && <li className="picker-empty">Loading units…</li>}
         {units.isError && <li className="picker-empty error">{units.error.message}</li>}
         {units.data && filtered.length === 0 && <li className="picker-empty">No units match “{query}”</li>}
         {filtered.map((u) => (
           <li key={u.id}>
-            <button
-              type="button"
-              className={u.id === selectedId ? 'picker-item selected' : 'picker-item'}
-              aria-pressed={u.id === selectedId}
-              onClick={() => onSelect(u.id)}
-            >
-              <span className="picker-item-name">{u.name}</span>
-              {u.role && <span className="picker-item-role">{u.role}</span>}
-            </button>
+            <PickerItem unit={u} selected={u.id === selectedId} onSelect={onSelect} />
           </li>
         ))}
       </ul>
     </section>
+  )
+}
+
+function PickerItem({ unit, selected, onSelect }: { unit: UnitSummary; selected: boolean; onSelect: (u: UnitSummary) => void }) {
+  return (
+    <button
+      type="button"
+      className={selected ? 'picker-item selected' : 'picker-item'}
+      aria-pressed={selected}
+      onClick={() => onSelect(unit)}
+    >
+      <span className="picker-item-name">{unit.name}</span>
+      {unit.role && <span className="picker-item-role">{unit.role}</span>}
+    </button>
   )
 }

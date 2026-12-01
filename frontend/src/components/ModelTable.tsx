@@ -5,10 +5,36 @@ interface Props {
   models: ModelProfile[]
   /** How many of each profile (by line) the unit has at its chosen size */
   counts?: Map<number, number>
+  /** One line per model instead of a table, for narrow screens */
+  compact?: boolean
 }
 
 /** A unit's model profiles: how many, M, T, Sv, Inv, W, Ld, OC. */
-export function ModelTable({ models, counts }: Props) {
+export function ModelTable({ models, counts, compact }: Props) {
+  if (compact)
+    return (
+      <ul className="model-list">
+        {models.map((m) => (
+          <li key={m.line}>
+            <span className="model-name">
+              {counts && <span className="muted">{counts.get(m.line) ?? '–'}× </span>}
+              {m.name}
+            </span>
+            <span className="model-stats">
+              M{orDash(m.movement, '"')} T{m.toughness} Sv{roll(m.save)}
+              {m.inv_save !== null && (
+                <span title={m.inv_save_note ?? undefined}>
+                  {' '}
+                  Inv{roll(m.inv_save)}
+                  {m.inv_save_note && '*'}
+                </span>
+              )}{' '}
+              W{m.wounds} Ld{roll(m.leadership)} OC{orDash(m.obj_control)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    )
   return (
     <div className="table-scroll">
       <table className="stat-table">

@@ -13,11 +13,25 @@ interface Props {
   onSizeChange?: (size: number) => void
   /** Shown under the size toggle, e.g. the unit's total wounds */
   sizeNote?: ReactNode
+  /** Leave out the keywords, to save space on narrow screens */
+  compact?: boolean
   children?: ReactNode
 }
 
 /** A main-area card showing one selected unit: header, keywords, points. */
-export function UnitCard({ side, label, unit, isLoading, error, emptyText, size, onSizeChange, sizeNote, children }: Props) {
+export function UnitCard({
+  side,
+  label,
+  unit,
+  isLoading,
+  error,
+  emptyText,
+  size,
+  onSizeChange,
+  sizeNote,
+  compact,
+  children,
+}: Props) {
   return (
     <section className={`card unit-card unit-card-${side}`} aria-label={label}>
       <div className="card-eyebrow">{label}</div>
@@ -63,15 +77,17 @@ export function UnitCard({ side, label, unit, isLoading, error, emptyText, size,
             )}
           </div>
           {sizeNote && <p className="size-note">{sizeNote}</p>}
-          <div className="chips unit-keywords">
-            {unit.keywords
-              .filter((k) => !k.is_faction_keyword)
-              .map((k) => (
-                <span key={k.keyword} className="chip">
-                  {k.keyword}
-                </span>
-              ))}
-          </div>
+          {!compact && (
+            <div className="chips unit-keywords">
+              {unit.keywords
+                .filter((k) => !k.is_faction_keyword)
+                .map((k) => (
+                  <span key={k.keyword} className="chip">
+                    {k.keyword}
+                  </span>
+                ))}
+            </div>
+          )}
           {children}
         </>
       )}
