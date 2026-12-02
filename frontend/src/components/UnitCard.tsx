@@ -7,7 +7,8 @@ interface Props {
   unit: UnitDetail | undefined
   isLoading: boolean
   error: Error | null
-  emptyText: string
+  /** Shown when there's no unit and no picker to choose one with */
+  emptyText?: string
   /** Chosen unit size (number of models); one of unit.costs */
   size?: number
   onSizeChange?: (size: number) => void
@@ -15,10 +16,17 @@ interface Props {
   sizeNote?: ReactNode
   /** Leave out the keywords, to save space on narrow screens */
   compact?: boolean
+  /** A unit picker to show in the card: always while no unit is chosen,
+   *  and on demand (pickerOpen) to change it. Kept mounted while hidden so
+   *  it remembers the faction and search. */
+  picker?: ReactNode
+  pickerOpen?: boolean
+  onPickerOpenChange?: (open: boolean) => void
   children?: ReactNode
 }
 
-/** A main-area card showing one selected unit: header, keywords, points. */
+/** A main-area card showing one selected unit: header, keywords, points,
+ *  and on desktop the picker to choose it. */
 export function UnitCard({
   side,
   label,
@@ -30,17 +38,38 @@ export function UnitCard({
   onSizeChange,
   sizeNote,
   compact,
+  picker,
+  pickerOpen = false,
+  onPickerOpenChange,
   children,
 }: Props) {
+  const showPicker = picker !== undefined && (pickerOpen || (!unit && !isLoading))
   return (
     <section className={`card unit-card unit-card-${side}`} aria-label={label}>
-      <div className="card-eyebrow">{label}</div>
+      <div className="card-top">
+        <div className="card-eyebrow">{label}</div>
+        {picker !== undefined && unit && onPickerOpenChange && (
+          <button
+            type="button"
+            className="change-unit"
+            aria-expanded={pickerOpen}
+            onClick={() => onPickerOpenChange(!pickerOpen)}
+          >
+            {pickerOpen ? 'Cancel' : 'Change unit'}
+          </button>
+        )}
+      </div>
+      {picker !== undefined && (
+        <div className="card-picker" hidden={!showPicker}>
+          {picker}
+        </div>
+      )}
       {error ? (
         <p className="error">{error.message}</p>
       ) : isLoading ? (
         <p className="muted">Loading…</p>
       ) : !unit ? (
-        <p className="muted empty">{emptyText}</p>
+        emptyText && !showPicker && <p className="muted empty">{emptyText}</p>
       ) : (
         <>
           <div className="unit-heading">

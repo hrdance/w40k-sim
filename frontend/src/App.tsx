@@ -8,7 +8,7 @@ import { UnitCard } from './components/UnitCard'
 import { UnitPicker } from './components/UnitPicker/UnitPicker'
 import { WargearSelector, type WeaponSelection } from './components/WargearSelector/WargearSelector'
 import { useRecentUnits } from './hooks/recentUnits'
-import { PHONE_QUERY, useDebounced, useMediaQuery } from './hooks/ui'
+import { PHONE_QUERY, useDebounced, useEscape, useMediaQuery } from './hooks/ui'
 import { defaultSelection, hasAbility, modelCounts, totalWounds, unitSizes } from './loadout'
 import type { SimulateRequest, UnitSummary } from './types/api'
 
@@ -32,6 +32,10 @@ export default function App() {
   const { recent, remember } = useRecentUnits()
   const closePicker = useCallback(() => setPicking(null), [])
   const closeSheet = useCallback(() => setSheetOpen(false), [])
+  // Desktop: which card has its picker open to change the unit.
+  const [changing, setChanging] = useState<Side | null>(null)
+  const stopChanging = useCallback(() => setChanging(null), [])
+  useEscape(changing !== null, stopChanging)
 
   const attacker = useUnit(attackerId)
   const defender = useUnit(defenderId)
@@ -53,6 +57,7 @@ export default function App() {
 
   const chooseAttacker = (unit: UnitSummary) => {
     remember(unit)
+    setChanging(null)
     if (unit.id === attackerId) return
     setAttackerId(unit.id)
     setAttackerSize(null)
@@ -68,6 +73,7 @@ export default function App() {
   }
   const chooseDefender = (unit: UnitSummary) => {
     remember(unit)
+    setChanging(null)
     if (unit.id === defenderId) return
     setDefenderId(unit.id)
     setDefenderSize(null)
@@ -127,10 +133,17 @@ export default function App() {
       unit={attacker.data}
       isLoading={attacker.isFetching && !attacker.data}
       error={attacker.error}
-      emptyText={isPhone ? 'Choose an attacking unit above.' : 'Choose an attacking unit from the sidebar.'}
+      emptyText="Choose an attacking unit above."
       size={effectiveAttackerSize ?? undefined}
       onSizeChange={setAttackerSize}
       compact={isPhone}
+      picker={
+        isPhone ? undefined : (
+          <UnitPicker title="Attacker" side="attacker" selectedId={attackerId} recent={recent} onSelect={chooseAttacker} />
+        )
+      }
+      pickerOpen={changing === 'attacker'}
+      onPickerOpenChange={(open) => setChanging(open ? 'attacker' : null)}
     >
       <ModelTable
         models={attacker.data?.models ?? []}
@@ -155,11 +168,18 @@ export default function App() {
       unit={defender.data}
       isLoading={defender.isFetching && !defender.data}
       error={defender.error}
-      emptyText={isPhone ? 'Choose a defending unit above.' : 'Choose a defending unit from the sidebar.'}
+      emptyText="Choose a defending unit above."
       size={effectiveDefenderSize ?? undefined}
       onSizeChange={setDefenderSize}
       sizeNote={defenderWounds !== null && `${defenderWounds} wounds in total`}
       compact={isPhone}
+      picker={
+        isPhone ? undefined : (
+          <UnitPicker title="Defender" side="defender" selectedId={defenderId} recent={recent} onSelect={chooseDefender} />
+        )
+      }
+      pickerOpen={changing === 'defender'}
+      onPickerOpenChange={(open) => setChanging(open ? 'defender' : null)}
     >
       <ModelTable
         models={defender.data?.models ?? []}
@@ -266,11 +286,6 @@ export default function App() {
   return (
     <div className="app">
       <Header phase={phase} onPhaseChange={choosePhase} />
-
-      <aside className="sidebar">
-        <UnitPicker title="Attacker" side="attacker" selectedId={attackerId} onSelect={chooseAttacker} />
-        <UnitPicker title="Defender" side="defender" selectedId={defenderId} onSelect={chooseDefender} />
-      </aside>
 
       <main className="main">
         {/* The unit cards scroll on their own so the results below them
