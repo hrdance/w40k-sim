@@ -1,5 +1,7 @@
 import { useHealth } from '../api/hooks'
 
+const REPO_URL = 'https://github.com/hrdance/w40k-sim'
+
 export type Phase = 'shooting' | 'melee'
 
 const PHASES: { value: Phase; label: string }[] = [
@@ -14,7 +16,6 @@ interface Props {
 
 export function Header({ phase, onPhaseChange }: Props) {
   const health = useHealth()
-  const stamp = health.data?.data?.source_stamp.split(' ')[0]
 
   return (
     <header className="header">
@@ -40,15 +41,9 @@ export function Header({ phase, onPhaseChange }: Props) {
       <div className="header-meta">
         {health.isError && <span className="status status-error">API offline</span>}
         {health.data?.status === 'loading' && <span className="status">Loading unit data…</span>}
-        {stamp && (
-          <span className="header-credit">
-            Data:{' '}
-            <a href="https://wahapedia.ru/wh40k11ed/the-rules/data-export" target="_blank" rel="noreferrer">
-              powered by Wahapedia
-            </a>{' '}
-            · {stamp}
-          </span>
-        )}
+        <a className="header-credit" href={REPO_URL} target="_blank" rel="noreferrer">
+          GitHub
+        </a>
       </div>
     </header>
   )
