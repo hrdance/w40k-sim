@@ -14,8 +14,7 @@ interface Props {
 
 const DEFAULT_FACTION = 'SM' // Space Marines
 
-/** Pick a faction, search its units, choose one. Used in the desktop
- *  unit cards and in the phone layout's full-screen picker. */
+/** Pick a faction, search its units, choose one. Shown in each unit card. */
 export function UnitPicker({ title, side, selectedId, onSelect, recent }: Props) {
   const ready = useHealth().data?.status === 'ok'
   const factions = useFactions(ready)
