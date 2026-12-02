@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useSimulation, useUnit } from './api/hooks'
 import { Header, type Phase } from './components/Header'
 import { ModelTable } from './components/ModelTable'
-import { PickerOverlay, ResultsBar, ResultsSheet, UnitButton } from './components/Phone/Phone'
+import { ResultsBar, ResultsSheet } from './components/Phone/Phone'
 import { ResultsPanel } from './components/ResultsPanel/ResultsPanel'
 import { UnitCard } from './components/UnitCard'
 import { UnitPicker } from './components/UnitPicker/UnitPicker'
@@ -33,12 +33,10 @@ export default function App() {
   const [charged, setCharged] = useState(false)
 
   const isPhone = useMediaQuery(PHONE_QUERY)
-  const [picking, setPicking] = useState<Side | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const { recent, remember } = useRecentUnits()
-  const closePicker = useCallback(() => setPicking(null), [])
   const closeSheet = useCallback(() => setSheetOpen(false), [])
-  // Desktop: which card has its picker open to change the unit.
+  // Which card has its picker open to change the unit.
   const [changing, setChanging] = useState<Side | null>(null)
   const stopChanging = useCallback(() => setChanging(null), [])
   useEscape(changing !== null, stopChanging)
@@ -93,6 +91,7 @@ export default function App() {
     setDefenderSize(attackerSize)
     setWeapons({})
     setDefaultsFor(null)
+    setChanging(null)
   }
 
   // Stealth units always have cover against ranged attacks (the API applies
@@ -149,15 +148,10 @@ export default function App() {
       unit={attacker.data}
       isLoading={attacker.isFetching && !attacker.data}
       error={attacker.error}
-      emptyText="Choose an attacking unit above."
       size={effectiveAttackerSize ?? undefined}
       onSizeChange={setAttackerSize}
       compact={isPhone}
-      picker={
-        isPhone ? undefined : (
-          <UnitPicker title="Attacker" side="attacker" selectedId={attackerId} recent={recent} onSelect={chooseAttacker} />
-        )
-      }
+      picker={<UnitPicker title="Attacker" side="attacker" selectedId={attackerId} recent={recent} onSelect={chooseAttacker} />}
       pickerOpen={changing === 'attacker'}
       onPickerOpenChange={(open) => setChanging(open ? 'attacker' : null)}
     >
@@ -199,16 +193,11 @@ export default function App() {
       unit={defender.data}
       isLoading={defender.isFetching && !defender.data}
       error={defender.error}
-      emptyText="Choose a defending unit above."
       size={effectiveDefenderSize ?? undefined}
       onSizeChange={setDefenderSize}
       sizeNote={defenderWounds !== null && `${defenderWounds} wounds in total`}
       compact={isPhone}
-      picker={
-        isPhone ? undefined : (
-          <UnitPicker title="Defender" side="defender" selectedId={defenderId} recent={recent} onSelect={chooseDefender} />
-        )
-      }
+      picker={<UnitPicker title="Defender" side="defender" selectedId={defenderId} recent={recent} onSelect={chooseDefender} />}
       pickerOpen={changing === 'defender'}
       onPickerOpenChange={(open) => setChanging(open ? 'defender' : null)}
     >
@@ -242,40 +231,33 @@ export default function App() {
     </UnitCard>
   )
 
+  // The swap button sits between the cards, overlapping only their padding.
+  const cards = (
+    <div className="cards">
+      {attackerCard}
+      <button
+        type="button"
+        className="swap-button"
+        aria-label="Swap attacker and defender"
+        title="Swap attacker and defender"
+        disabled={!attackerId && !defenderId}
+        onClick={swap}
+      >
+        <svg className="swap-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />
+        </svg>
+      </button>
+      {defenderCard}
+    </div>
+  )
+
   if (isPhone)
     return (
       <div className="app-phone">
         <Header phase={phase} onPhaseChange={choosePhase} />
 
-        <div className="unit-bar">
-          <UnitButton
-            side="attacker"
-            label="Attacker"
-            name={attacker.data?.name ?? (attackerId ? 'Loading…' : 'Choose a unit')}
-            onClick={() => setPicking('attacker')}
-          />
-          <div className="unit-bar-row">
-            <UnitButton
-              side="defender"
-              label="Defender"
-              name={defender.data?.name ?? (defenderId ? 'Loading…' : 'Choose a unit')}
-              onClick={() => setPicking('defender')}
-            />
-            <button
-              type="button"
-              className="icon-button swap-button"
-              aria-label="Swap attacker and defender"
-              title="Swap attacker and defender"
-              onClick={swap}
-            >
-              ⇅
-            </button>
-          </div>
-        </div>
-
         <main className="phone-main">
-          {attackerCard}
-          {defenderCard}
+          {cards}
           <p className="phone-credit muted">
             Data{' '}
             <a href="https://wahapedia.ru/wh40k11ed/the-rules/data-export" target="_blank" rel="noreferrer">
@@ -292,24 +274,6 @@ export default function App() {
           onOpen={() => setSheetOpen(true)}
         />
 
-        <PickerOverlay
-          side="attacker"
-          title="Attacker"
-          open={picking === 'attacker'}
-          selectedId={attackerId}
-          recent={recent}
-          onSelect={chooseAttacker}
-          onClose={closePicker}
-        />
-        <PickerOverlay
-          side="defender"
-          title="Defender"
-          open={picking === 'defender'}
-          selectedId={defenderId}
-          recent={recent}
-          onSelect={chooseDefender}
-          onClose={closePicker}
-        />
         {sheetOpen && result && <ResultsSheet result={result} stale={updating} onClose={closeSheet} />}
       </div>
     )
@@ -322,10 +286,7 @@ export default function App() {
         {/* The unit cards scroll on their own so the results below them
             always stay on screen. */}
         <div className="main-scroll">
-          <div className="cards">
-            {attackerCard}
-            {defenderCard}
-          </div>
+          {cards}
         </div>
 
         <div className="results-dock">
