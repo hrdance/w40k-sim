@@ -16,6 +16,7 @@ interface Props {
 
 export function Header({ phase, onPhaseChange }: Props) {
   const health = useHealth()
+  const stamp = health.data?.data?.source_stamp.split(' ')[0]
 
   return (
     <header className="header">
@@ -41,7 +42,16 @@ export function Header({ phase, onPhaseChange }: Props) {
       <div className="header-meta">
         {health.isError && <span className="status status-error">API offline</span>}
         {health.data?.status === 'loading' && <span className="status">Loading unit data…</span>}
-        <a className="header-credit" href={REPO_URL} target="_blank" rel="noreferrer">
+        {stamp && (
+          <span className="header-credit">
+            Data:{' '}
+            <a href="https://wahapedia.ru/wh40k11ed/the-rules/data-export" target="_blank" rel="noreferrer">
+              powered by Wahapedia
+            </a>{' '}
+            · {stamp}
+          </span>
+        )}
+        <a className="header-github" href={REPO_URL} target="_blank" rel="noreferrer">
           GitHub
         </a>
       </div>
