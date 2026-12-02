@@ -30,8 +30,13 @@ Fetcher = Callable[..., bool]
 def refresh(settings: Settings, db: Database, *, force: bool = False,
             fetch: Fetcher = fetch_all) -> bool:
     """Bring the database up to date. Returns True if a new one was activated."""
+    # A database built by older code is rebuilt even if the export hasn't
+    # changed, since its tables may not match what this code reads.
+    current_schema = db.schema_version() in (None, SCHEMA_VERSION)
     try:
-        fetch(settings.csv_dir, force=force)
+        # Rebuilding needs the CSVs, which may not be on disk even when the
+        # stamp is (the refresh job pulls only the database and its stamp).
+        fetch(settings.csv_dir, force=force or not current_schema)
     except Exception:
         if db.ready:
             raise  # keep serving the current data; the loop logs and retries
@@ -45,9 +50,6 @@ def refresh(settings: Settings, db: Database, *, force: bool = False,
     # failed build is retried next time even though the download succeeded.
     csv_stamp = read_stamp(settings.csv_dir)
     info = db.info()
-    # A database built by older code is rebuilt even if the export hasn't
-    # changed, since its tables may not match what this code reads.
-    current_schema = db.schema_version() == SCHEMA_VERSION
     if not force and info is not None and info.source_stamp == csv_stamp and current_schema:
         log.info("Unit data is up to date (%s)", csv_stamp)
         return False

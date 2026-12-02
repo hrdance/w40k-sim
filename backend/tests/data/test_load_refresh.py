@@ -54,6 +54,28 @@ def test_refresh_rebuilds_database_from_older_code(settings):
     db.close()
 
 
+def test_schema_rebuild_forces_download(settings):
+    # The refresh job starts with only the database and its stamp, so an
+    # unchanged export must still be downloaded before rebuilding.
+    db = Database(settings.db_dir)
+    refresh(settings, db, fetch=no_fetch)
+    with sqlite3.connect(db.path) as conn:
+        conn.execute("PRAGMA user_version = 0")
+    db.activate(db.path)
+
+    calls = []
+
+    def recording_fetch(out_dir, *, force=False, **kwargs):
+        calls.append(force)
+        return False
+
+    refresh(settings, db, fetch=recording_fetch)
+    assert calls == [True]
+    assert refresh(settings, db, fetch=recording_fetch) is False
+    assert calls == [True, False]  # current schema: no forced download
+    db.close()
+
+
 def test_failed_build_leaves_nothing(settings, tmp_path):
     (settings.csv_dir / "Datasheets.csv").write_text("id|name|faction_id|\n")
     with pytest.raises(Exception):
