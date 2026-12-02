@@ -162,6 +162,16 @@ def test_loadout_warnings(export):
     assert not any("weird gun" in w for w in export.warnings)
 
 
+def test_core_abilities(export, units):
+    # Datasheet abilities (free text) are skipped; a core ability on one
+    # model keeps that model's name.
+    assert [(a.name, a.parameter, a.model) for a in units["Line Squad"].abilities] == [
+        ("Deep Strike", None, None), ("Stealth", None, "Squad Leader")]
+    assert [(a.name, a.parameter) for a in units["Heavy Walker"].abilities] == [("Feel No Pain", "6+")]
+    assert [a.name for a in units["Ghost Team"].abilities] == ["Stealth"]
+    assert any("Ghost Team" in w and "000000999" in w for w in export.warnings)
+
+
 def test_composition_per_size(units):
     # "1 Squad Leader model" + "4-9 Trooper models": a leader can't double, so
     # the extra 5 models at size 10 are all Troopers.

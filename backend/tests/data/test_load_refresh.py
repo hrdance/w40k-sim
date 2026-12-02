@@ -1,10 +1,12 @@
+import sqlite3
+
 import pytest
 from sqlalchemy import select
 
 from tests.conftest import no_fetch
 from w40k.data.load import build_database
 from w40k.data.refresh import refresh
-from w40k.db.models import ImportInfo, Unit, Weapon
+from w40k.db.models import SCHEMA_VERSION, ImportInfo, Unit, Weapon
 from w40k.db.session import Database
 
 
@@ -12,7 +14,7 @@ def test_build_database(settings, tmp_path):
     path = tmp_path / "out.db"
     summary = build_database(settings.csv_dir, path)
 
-    assert (summary.units, summary.weapons) == (2, 7)
+    assert (summary.units, summary.weapons) == (3, 7)
     assert path.exists()
     assert not path.with_name("out.db.building").exists()
 
@@ -30,6 +32,25 @@ def test_build_database(settings, tmp_path):
         assert [(d.model_line, d.group_line, d.raw_name) for d in squad.default_wargear][:2] == [
             (1, 3, "flame pistol"), (1, 4, "Power Blade - Edge")]
         assert s.scalars(select(ImportInfo)).one().source_stamp == "2026-11-23 01:43:36"
+        assert [(a.name, a.model) for a in squad.abilities] == [
+            ("Deep Strike", None), ("Stealth", "Squad Leader")]
+        assert not squad.has_ability("stealth")  # only the leader has it
+    assert db.schema_version() == SCHEMA_VERSION
+    db.close()
+
+
+def test_refresh_rebuilds_database_from_older_code(settings):
+    db = Database(settings.db_dir)
+    refresh(settings, db, fetch=no_fetch)
+    first = db.path
+    # Pretend the database was built before the current schema.
+    with sqlite3.connect(first) as conn:
+        conn.execute("PRAGMA user_version = 0")
+    db.activate(first)
+
+    assert refresh(settings, db, fetch=no_fetch) is True
+    assert db.path != first
+    assert db.schema_version() == SCHEMA_VERSION
     db.close()
 
 

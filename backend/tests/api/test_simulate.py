@@ -7,7 +7,7 @@ from tests.conftest import no_fetch
 from w40k.api.main import create_app
 from w40k.data.refresh import refresh
 
-SQUAD, WALKER = "000000001", "000000002"
+SQUAD, WALKER, GHOSTS = "000000001", "000000002", "000000004"
 
 
 @pytest.fixture
@@ -105,3 +105,46 @@ def test_unknown_unit_404(client, weapon_ids):
 
 def test_needs_a_weapon(client):
     assert simulate(client, SQUAD, []).status_code == 422
+
+
+def test_cover_worsens_ranged_bs(client, weapon_ids):
+    wid = weapon_ids[("Pulse Rifle", "Saturation")]
+    [r] = simulate(client, SQUAD, [{"weapon_id": wid}], in_cover=True).json()["results"]
+    # BS 3+ becomes 4+, so only the chance to hit changes.
+    assert (r["hit_on"], r["p_hit"], r["in_cover"]) == (4, pytest.approx(1 / 2), True)
+    [plain] = simulate(client, SQUAD, [{"weapon_id": wid}]).json()["results"]
+    assert plain["in_cover"] is False
+    assert r["expected_damage"] == pytest.approx(plain["expected_damage"] * (1 / 2) / (2 / 3))
+
+
+def test_cover_ignored_by_melee_torrent_and_ignores_cover(client, weapon_ids):
+    blade = weapon_ids[("Power Blade - Edge", None)]
+    flamer = weapon_ids[("Flame Pistol", None)]
+    body = simulate(client, SQUAD, [{"weapon_id": blade}, {"weapon_id": flamer}], in_cover=True).json()
+    blade_r, flamer_r = body["results"]
+    assert (blade_r["hit_on"], blade_r["in_cover"]) == (3, False)
+    assert (flamer_r["hit_on"], flamer_r["p_hit"]) == (None, 1.0)
+
+    walker = client.get(f"/api/units/{WALKER}").json()
+    lance = next(w["id"] for w in walker["weapons"] if w["profile"] == "dispersed")
+    [r] = simulate(client, SQUAD, [{"weapon_id": lance}], attacker=WALKER, in_cover=True).json()["results"]
+    assert (r["hit_on"], r["in_cover"]) == (3, False)
+
+
+def test_stealth_always_has_cover_from_shooting(client, weapon_ids):
+    rifle = weapon_ids[("Pulse Rifle", "Saturation")]
+    blade = weapon_ids[("Power Blade - Edge", None)]
+    body = simulate(client, GHOSTS, [{"weapon_id": rifle}, {"weapon_id": blade}]).json()
+    rifle_r, blade_r = body["results"]
+    assert (rifle_r["hit_on"], rifle_r["in_cover"]) == (4, True)   # without in_cover being sent
+    assert (blade_r["hit_on"], blade_r["in_cover"]) == (3, False)  # melee is unaffected
+    # Sending in_cover too changes nothing: cover doesn't stack.
+    again = simulate(client, GHOSTS, [{"weapon_id": rifle}], in_cover=True).json()
+    assert again["results"][0]["hit_on"] == 4
+
+
+def test_stealth_on_only_some_models_gives_no_cover(client, weapon_ids):
+    # Line Squad's leader has Stealth but the troopers don't.
+    rifle = weapon_ids[("Pulse Rifle", "Saturation")]
+    [r] = simulate(client, SQUAD, [{"weapon_id": rifle}]).json()["results"]
+    assert (r["hit_on"], r["in_cover"]) == (3, False)

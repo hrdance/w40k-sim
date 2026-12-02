@@ -64,6 +64,14 @@ class ParsedLoadoutItem:
 
 
 @dataclass
+class ParsedAbility:
+    """A core ability on a datasheet, e.g. Stealth or Feel No Pain 5+."""
+    name: str
+    parameter: str | None    # e.g. "5+" for Feel No Pain
+    model: str | None        # None = every model in the unit; else only this model
+
+
+@dataclass
 class ParsedUnit:
     id: str
     faction_id: str
@@ -78,6 +86,7 @@ class ParsedUnit:
     default_wargear: list[ParsedLoadoutItem] = field(default_factory=list)
     # For each unit size, how many of each model profile: (size, model_line, count)
     composition: list[tuple[int, int, int]] = field(default_factory=list)
+    abilities: list[ParsedAbility] = field(default_factory=list)
 
 
 @dataclass
@@ -466,6 +475,24 @@ def _parse_composition(rows: list[dict[str, str]], unit: ParsedUnit, warnings: l
         unit.composition += [(size, line, n) for line, n in sorted(counts.items())]
 
 
+def _parse_abilities(rows: list[dict[str, str]], names: dict[str, str], unit: ParsedUnit,
+                     warnings: list[str]) -> None:
+    """Core abilities only, e.g. Stealth. Their names come from Abilities.csv;
+    datasheet-specific abilities are free text and aren't modelled."""
+    seen: set[tuple[str, str | None, str | None]] = set()
+    for r in rows:
+        if r.get("type") != "Core":
+            continue
+        name = names.get(r.get("ability_id", ""))
+        if name is None:
+            warnings.append(f"{unit.name}: unknown core ability {r.get('ability_id')!r}")
+            continue
+        key = (name, r.get("parameter") or None, r.get("model") or None)
+        if key not in seen:
+            seen.add(key)
+            unit.abilities.append(ParsedAbility(*key))
+
+
 def _group_by_unit(rows: list[dict[str, str]]) -> dict[str, list[dict[str, str]]]:
     out: dict[str, list[dict[str, str]]] = {}
     for r in rows:
@@ -483,6 +510,8 @@ def parse_export(csv_dir: Path) -> ParsedExport:
     keywords = _group_by_unit(read_table(csv_dir, "Datasheets_keywords"))
     costs = _group_by_unit(read_table(csv_dir, "Datasheets_models_cost"))
     compositions = _group_by_unit(read_table(csv_dir, "Datasheets_unit_composition"))
+    abilities = _group_by_unit(read_table(csv_dir, "Datasheets_abilities"))
+    ability_names = {r["id"]: r["name"] for r in read_table(csv_dir, "Abilities")}
 
     units: list[ParsedUnit] = []
     for r in read_table(csv_dir, "Datasheets"):
@@ -515,6 +544,7 @@ def parse_export(csv_dir: Path) -> ParsedExport:
                 seen_cost.setdefault(n, pts)
         unit.costs = sorted(seen_cost.items())
         _parse_composition(compositions.get(unit.id, []), unit, warnings)
+        _parse_abilities(abilities.get(unit.id, []), ability_names, unit, warnings)
 
         units.append(unit)
 

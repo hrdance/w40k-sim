@@ -19,6 +19,10 @@ export function rankAndFile(models: ModelProfile[]): ModelProfile | undefined {
   )
 }
 
+/** Whether every model in the unit has this core ability, e.g. Stealth. */
+export const hasAbility = (unit: UnitDetail, name: string) =>
+  unit.abilities.some((a) => a.model === null && a.name.toLowerCase() === name.toLowerCase())
+
 /** The unit sizes it can be taken at, smallest first. */
 export function unitSizes(unit: UnitDetail): number[] {
   const sizes = unit.costs.map((c) => c.models)

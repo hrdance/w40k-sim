@@ -46,8 +46,8 @@ the rulebook itself.
 The attack sequence is:
 
 1. Number of attacks
-2. Hit roll (weapon skill). **Changed:** cover now affects the hit roll
-   rather than the save.
+2. Hit roll (weapon skill). **Changed:** cover now worsens the attacker's BS
+   by 1 rather than improving the save (checked: 13.08).
 3. Wound roll (strength vs toughness). No change reported; confirm the
    wound table.
 4. Save: one roll per wound, which passes if it beats either the armour save
@@ -65,8 +65,8 @@ Other 11th edition changes to check before modelling them:
   save is rolled, rather than bypassing saves.
 - **Command Re-roll:** can now be used on a save roll.
 
-Record each decision in `docs/rules-assumptions.md` (not written yet), citing
-the rulebook page.
+Record each decision in `docs/rules-assumptions.md`, citing the rulebook
+section.
 
 ## Engine approaches
 
@@ -131,7 +131,8 @@ database: Postgres on RDS, with Alembic migrations.
       (written for 10th; confirm against 11th)
 - [x] AP and invulnerable saves
 - [x] Torrent weapons hit automatically
-- [ ] Cover as a hit-roll modifier (11th)
+- [x] Cover: worsens ranged BS by 1, as a toggle on the defender (11th, 13.08);
+      always on for Stealth units
 - [x] `DiceExpr` type for values like D6 and D3+1 (parse, average, roll)
 - [x] Dice values feed the engine as averages (exact for expected damage)
 - [ ] Re-rolls

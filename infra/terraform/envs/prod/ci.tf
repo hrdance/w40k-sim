@@ -40,6 +40,12 @@ data "aws_iam_policy_document" "deploy" {
     resources = module.api.function_arns
   }
   statement {
+    # Run the refresh job once per deploy, so the database matches the code.
+    sid       = "RunRefreshJob"
+    actions   = ["lambda:InvokeFunction"]
+    resources = [module.api.refresh_function_arn]
+  }
+  statement {
     sid       = "ListWebBucket"
     actions   = ["s3:ListBucket"]
     resources = [module.frontend.bucket_arn]

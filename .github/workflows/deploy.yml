@@ -51,15 +51,28 @@ jobs:
         working-directory: backend
         run: uv run --frozen python scripts/build_lambda.py
 
-      - name: Deploy backend
+      # The refresh job goes first and runs once, so the database in S3
+      # matches the new code before the API starts reading it. It only
+      # rebuilds when the export or the schema (SCHEMA_VERSION) has changed.
+      - name: Deploy refresh job and update the database
         run: |
-          for fn in "$API_FUNCTION" "$REFRESH_FUNCTION"; do
-            aws lambda update-function-code --function-name "$fn" \
-              --zip-file fileb://backend/build/lambda.zip --output text --query LastUpdateStatus
-          done
-          for fn in "$API_FUNCTION" "$REFRESH_FUNCTION"; do
-            aws lambda wait function-updated-v2 --function-name "$fn"
-          done
+          aws lambda update-function-code --function-name "$REFRESH_FUNCTION" \
+            --zip-file fileb://backend/build/lambda.zip --output text --query LastUpdateStatus
+          aws lambda wait function-updated-v2 --function-name "$REFRESH_FUNCTION"
+          error=$(aws lambda invoke --function-name "$REFRESH_FUNCTION" --cli-read-timeout 0 \
+            --payload '{}' --cli-binary-format raw-in-base64-out \
+            --query FunctionError --output text refresh-result.json)
+          cat refresh-result.json; echo
+          if [ "$error" != "None" ]; then
+            echo "::error::Refresh job failed: $error"
+            exit 1
+          fi
+
+      - name: Deploy API
+        run: |
+          aws lambda update-function-code --function-name "$API_FUNCTION" \
+            --zip-file fileb://backend/build/lambda.zip --output text --query LastUpdateStatus
+          aws lambda wait function-updated-v2 --function-name "$API_FUNCTION"
 
       - name: Build frontend
         working-directory: frontend

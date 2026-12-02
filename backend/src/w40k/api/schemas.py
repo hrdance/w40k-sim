@@ -68,6 +68,9 @@ class SimulateRequest(BaseModel):
         default=None, ge=1, description="Defending unit size in models; defaults to the smallest")
     weapons: list[SimulateWeapon] = Field(
         min_length=1, description="Resolved in this order, as damage carries between weapons")
+    in_cover: bool = Field(
+        default=False, description="Defender has the benefit of cover: ranged attacks' BS is worsened by 1. "
+                                   "Always on for a defender with Stealth")
 
 
 class WeaponResult(ExpectedDamageResponse):
@@ -82,6 +85,7 @@ class WeaponResult(ExpectedDamageResponse):
     damage: str
     attacks_avg: float    # per model
     damage_avg: float
+    in_cover: bool        # the defender's cover applied to this weapon (hit_on includes it)
     expected_destroyed: float     # models this weapon destroys, after the ones before it
     expected_wounds_lost: float   # wounds it removes, overkill excluded
 

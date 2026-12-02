@@ -85,7 +85,7 @@ def test_sync_builds_and_uploads_then_api_pulls_it(aws_settings, s3, tmp_path):
     api = fresh_machine(aws_settings, tmp_path, "api")
     api_db = Database(api.db_dir)
     assert remote.pull(api, api_db, s3) is True
-    assert api_db.info().unit_count == 2
+    assert api_db.info().unit_count == 3
     assert (api.csv_dir / STAMP_FILE).exists()
     api_db.close()
 

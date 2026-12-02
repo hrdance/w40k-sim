@@ -24,7 +24,7 @@ def test_health_reports_import(client):
     body = client.get("/api/health").json()
     assert body["status"] == "ok"
     assert body["data"]["source_stamp"] == "2026-11-23 01:43:36"
-    assert body["data"]["unit_count"] == 2
+    assert body["data"]["unit_count"] == 3
 
 
 def test_factions(client):
@@ -52,6 +52,9 @@ def test_unit_detail(client):
         {"size": 5, "model_line": 1, "count": 1}, {"size": 5, "model_line": 2, "count": 4}]
     assert unit["default_wargear"][2] == {
         "model_line": 2, "group_line": 1, "count": 1, "raw_name": "Pulse Rifle"}
+    assert unit["abilities"] == [
+        {"name": "Deep Strike", "parameter": None, "model": None},
+        {"name": "Stealth", "parameter": None, "model": "Squad Leader"}]
 
 
 def test_unknown_unit_404(client):
