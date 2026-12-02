@@ -9,6 +9,9 @@ Assumptions, until the 11th edition rules are checked:
 - Attacks go to the rank and file first and leaders (Sergeant, Nob) last.
 - The wound roll uses the toughness of the unit's most numerous model.
 - Saves use the stats of the model the attack is allocated to.
+
+Benefit of Cover (in_cover, or always for a Stealth unit) worsens each ranged
+weapon's BS by 1, unless it has Ignores Cover; see docs/rules-assumptions.md.
 """
 
 from dataclasses import replace
@@ -22,6 +25,7 @@ from w40k.engine.allocation import AllocModel, AttackGroup, allocate, dice_distr
 from w40k.engine.dice import DiceExpr, p_success
 from w40k.engine.expected import expected_breakdown, save_roll_needed, wound_roll_needed
 from w40k.engine.models import Model, Weapon
+from w40k.engine.modifiers import cover_applies, skill_against
 
 
 class NotFound(Exception):
@@ -34,8 +38,8 @@ class InvalidRequest(Exception):
 
 def _load_unit(session: Session, unit_id: str) -> Unit:
     stmt = select(Unit).where(Unit.id == unit_id).options(
-        selectinload(Unit.models), selectinload(Unit.weapons),
-        selectinload(Unit.costs), selectinload(Unit.composition))
+        selectinload(Unit.models), selectinload(Unit.weapons).selectinload(WeaponRow.keywords),
+        selectinload(Unit.costs), selectinload(Unit.composition), selectinload(Unit.abilities))
     unit = session.scalars(stmt).first()
     if unit is None:
         raise NotFound(f"No unit with id {unit_id!r}")
@@ -85,20 +89,27 @@ def to_engine_model(row: UnitModel) -> Model:
     )
 
 
-def to_engine_weapon(row: WeaponRow) -> Weapon:
+def skill_vs(row: WeaponRow, in_cover: bool) -> int | None:
+    """The weapon's BS/WS against this defender, after cover."""
+    return skill_against(row.skill, row.type, {k.name for k in row.keywords}, in_cover)
+
+
+def to_engine_weapon(row: WeaponRow, in_cover: bool = False) -> Weapon:
     return Weapon(
         name=row.name,
         range=row.range or 0,
         attacks=DiceExpr.parse(row.attacks).average(),
-        skill=row.skill,
+        skill=skill_vs(row, in_cover),
         strength=row.strength,
         ap=row.ap,
         damage=DiceExpr.parse(row.damage).average(),
     )
 
 
-def _attack_group(row: WeaponRow, count: int, toughness: int, models: list[Model]) -> AttackGroup:
-    p_hit = 1.0 if row.skill is None else p_success(row.skill)
+def _attack_group(row: WeaponRow, count: int, toughness: int, models: list[Model],
+                  in_cover: bool) -> AttackGroup:
+    skill = skill_vs(row, in_cover)
+    p_hit = 1.0 if skill is None else p_success(skill)
     p_wound = p_success(wound_roll_needed(row.strength, toughness))
     p_unsaved = []
     for m in models:
@@ -129,6 +140,10 @@ def simulate(session: Session, req: SimulateRequest) -> SimulateResponse:
     models = [to_engine_model(row) for row in order for _ in range(counts[row.line])]
     toughness = models[0].toughness  # the most numerous profile comes first
 
+    # Stealth (24.33): a unit whose models all have it always has the benefit
+    # of cover against ranged attacks.
+    in_cover = req.in_cover or defender.has_ability("stealth")
+
     weapons = {w.id: w for w in attacker.weapons}
     rows = []
     for sel in req.weapons:
@@ -137,13 +152,13 @@ def simulate(session: Session, req: SimulateRequest) -> SimulateResponse:
             raise InvalidRequest(f"Weapon {sel.weapon_id} doesn't belong to {attacker.name}")
         rows.append((row, sel.count))
 
-    groups = [_attack_group(row, count, toughness, models) for row, count in rows]
+    groups = [_attack_group(row, count, toughness, models, in_cover) for row, count in rows]
     outcome = allocate([AllocModel(m.name, m.wounds) for m in models], groups)
 
     results = []
     destroyed_before = wounds_before = 0.0
     for (row, count), after in zip(rows, outcome.groups):
-        weapon = to_engine_weapon(row)
+        weapon = to_engine_weapon(row, in_cover)
         # Hit/wound/save shown against the first model attacks go to, with
         # the unit's toughness.
         b = expected_breakdown(weapon, replace(models[0], toughness=toughness))
@@ -156,6 +171,7 @@ def simulate(session: Session, req: SimulateRequest) -> SimulateResponse:
             damage=row.damage,
             attacks_avg=weapon.attacks,
             damage_avg=weapon.damage,
+            in_cover=in_cover and cover_applies(row.type, {k.name for k in row.keywords}),
             hit_on=b.hit_on,
             wound_on=b.wound_on,
             save_on=b.save_on,

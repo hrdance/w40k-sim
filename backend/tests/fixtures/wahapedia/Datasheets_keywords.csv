@@ -4,3 +4,4 @@ datasheet_id|keyword|model|is_faction_keyword|
 000000001|Infantry|Squad Leader|false|
 000000001|Test Force||true|
 000000002|Vehicle||false|
+000000004|Infantry||false|

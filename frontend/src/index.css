@@ -228,6 +228,23 @@ h2, h3, h4 { margin: 0; }
 .empty { padding: 24px 0; text-align: center; }
 .hint { font-size: 0.8rem; color: var(--muted); margin: 6px 0 0; }
 
+.cover-toggle { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; font-size: 0.9rem; }
+label.cover-toggle { cursor: pointer; }
+.cover-toggle > .cover-tag { margin: 2px 0 0; flex: none; }
+.cover-toggle input { margin: 2px 0 0; flex: none; }
+.cover-toggle .muted { font-size: 0.8rem; }
+.cover-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--defender-soft);
+  color: var(--defender);
+  font-size: 0.7rem;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+
 .chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .chip {
   font-size: 0.7rem;

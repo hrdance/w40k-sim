@@ -17,6 +17,7 @@ from w40k.config import Settings
 from w40k.data.fetch import STAMP_FILE, fetch_all
 from w40k.data.load import build_database
 from w40k.data.parse import read_stamp
+from w40k.db.models import SCHEMA_VERSION
 from w40k.db.session import Database
 
 log = logging.getLogger(__name__)
@@ -44,9 +45,14 @@ def refresh(settings: Settings, db: Database, *, force: bool = False,
     # failed build is retried next time even though the download succeeded.
     csv_stamp = read_stamp(settings.csv_dir)
     info = db.info()
-    if not force and info is not None and info.source_stamp == csv_stamp:
+    # A database built by older code is rebuilt even if the export hasn't
+    # changed, since its tables may not match what this code reads.
+    current_schema = db.schema_version() == SCHEMA_VERSION
+    if not force and info is not None and info.source_stamp == csv_stamp and current_schema:
         log.info("Unit data is up to date (%s)", csv_stamp)
         return False
+    if info is not None and not current_schema:
+        log.info("Rebuilding unit database for schema version %d", SCHEMA_VERSION)
 
     path: Path = db.new_db_path()
     summary = build_database(settings.csv_dir, path)

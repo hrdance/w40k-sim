@@ -1,0 +1,7 @@
+﻿datasheet_id|line|ability_id|model|name|description|type|parameter|
+000000001|1|000000902||||Core||
+000000001|2|000000901|Squad Leader|||Core||
+000000001|3|||Hold the Line|Invented datasheet ability.|Datasheet||
+000000002|1|000000903||||Core|6+|
+000000004|1|000000901||||Core||
+000000004|2|000000999||||Core||

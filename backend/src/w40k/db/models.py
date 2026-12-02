@@ -47,6 +47,12 @@ class Unit(Base):
         order_by="DefaultWargear.id", cascade="all, delete-orphan")
     composition: Mapped[list["UnitComposition"]] = relationship(
         order_by="UnitComposition.id", cascade="all, delete-orphan")
+    abilities: Mapped[list["UnitAbility"]] = relationship(
+        order_by="UnitAbility.id", cascade="all, delete-orphan")
+
+    def has_ability(self, name: str) -> bool:
+        """Whether every model in the unit has this core ability."""
+        return any(a.name.lower() == name.lower() and a.model is None for a in self.abilities)
 
 
 class UnitModel(Base):
@@ -152,6 +158,13 @@ class UnitComposition(Base):
     count: Mapped[int]
 
 
+# Bump whenever the tables change. Each built database records it (SQLite's
+# user_version), and a database built for another version is rebuilt on the
+# next refresh, even if the export hasn't changed.
+#   1: unit_abilities
+SCHEMA_VERSION = 1
+
+
 class ImportInfo(Base):
     """Single row describing which export this database was built from."""
 
@@ -161,3 +174,15 @@ class ImportInfo(Base):
     source_stamp: Mapped[str]
     imported_at: Mapped[datetime]
     unit_count: Mapped[int]
+
+
+class UnitAbility(Base):
+    """A core ability, e.g. Stealth or Feel No Pain 5+."""
+
+    __tablename__ = "unit_abilities"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    unit_id: Mapped[str] = mapped_column(ForeignKey("units.id"), index=True)
+    name: Mapped[str]
+    parameter: Mapped[str | None]   # e.g. "5+"
+    model: Mapped[str | None]       # None = every model; else only this model

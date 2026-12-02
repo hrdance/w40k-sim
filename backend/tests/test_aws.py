@@ -20,7 +20,7 @@ def test_refresh_handler_builds_and_uploads(settings, tmp_path, monkeypatch):
 
     result = refresh_lambda.handler({}, None)
 
-    assert result == {"updated": True, "source_stamp": "2026-11-23 01:43:36", "unit_count": 2}
+    assert result == {"updated": True, "source_stamp": "2026-11-23 01:43:36", "unit_count": 3}
     assert "unit-db/w40k.db" in s3.uploads
 
 
@@ -39,7 +39,7 @@ def test_api_pulls_database_from_s3_at_startup(settings, tmp_path, monkeypatch):
     with TestClient(create_app(api_settings)) as client:
         body = client.get("/api/health").json()
     assert body["status"] == "ok"
-    assert body["data"]["unit_count"] == 2
+    assert body["data"]["unit_count"] == 3
 
 
 def function_url_event(method: str, path: str, body: str | None = None) -> dict:

@@ -72,6 +72,8 @@ export interface UnitDetail extends UnitSummary {
   default_wargear: DefaultWargear[]
   /** Models of each profile per unit size; empty if it couldn't be read */
   composition: { size: number; model_line: number; count: number }[]
+  /** Core abilities, e.g. Stealth. model is null when every model has it */
+  abilities: { name: string; parameter: string | null; model: string | null }[]
 }
 
 export interface SimulateRequest {
@@ -80,6 +82,8 @@ export interface SimulateRequest {
   defender_size: number | null
   /** Resolved in this order, as damage carries between weapons */
   weapons: { weapon_id: number; count: number }[]
+  /** Defender has the benefit of cover: ranged attacks' BS is worsened by 1 */
+  in_cover: boolean
 }
 
 export interface WeaponResult {
@@ -91,6 +95,8 @@ export interface WeaponResult {
   damage: string
   attacks_avg: number
   damage_avg: number
+  /** The defender's cover applied to this weapon; hit_on already includes it */
+  in_cover: boolean
   hit_on: number | null
   wound_on: number
   save_on: number | null

@@ -88,6 +88,14 @@ class Database:
         with self.session() as s:
             return s.scalars(select(ImportInfo)).first()
 
+    def schema_version(self) -> int | None:
+        """The SCHEMA_VERSION the active database was built with (0 if it
+        predates versioning), or None if none is active."""
+        if not self.ready:
+            return None
+        with self.session() as s:
+            return s.connection().exec_driver_sql("PRAGMA user_version").scalar()
+
     def close(self) -> None:
         with self._lock:
             old, self._engine, self._path = self._engine, None, None

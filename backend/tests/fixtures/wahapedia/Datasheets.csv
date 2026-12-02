@@ -2,3 +2,4 @@ id|name|faction_id|source_id|legend|role|loadout|transport|virtual|is_support|le
 000000001|Line Squad|TF|1|A <b>legend</b>|Battleline|<b>The Squad Leader is equipped with:</b> flame pistol; Power Blade - Edge; combat shield.<br><br><b>Every Trooper model is equipped with:</b> 1 Pulse Rifle; 1 plasma whip.<br><br><b>1 Heavy Gunner is equipped with:</b> siege cannon.<br><br><b>Designer’s Note:</b> <i>Not a loadout.</i>||false|false|||||https://example.invalid/line-squad|
 000000002|Heavy Walker|TF|1||Vehicle|This model is equipped with: 2 siege cannons; melta lance, weird gun.||false|false|||||https://example.invalid/heavy-walker|
 000000003|Orphan Unit|ZZ|1||Other|||false|false|||||https://example.invalid/orphan|
+000000004|Ghost Team|OF|1||Infantry|||false|false|||||https://example.invalid/ghost-team|

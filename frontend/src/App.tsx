@@ -9,7 +9,7 @@ import { UnitPicker } from './components/UnitPicker/UnitPicker'
 import { WargearSelector, type WeaponSelection } from './components/WargearSelector/WargearSelector'
 import { useRecentUnits } from './hooks/recentUnits'
 import { PHONE_QUERY, useDebounced, useMediaQuery } from './hooks/ui'
-import { defaultSelection, modelCounts, totalWounds, unitSizes } from './loadout'
+import { defaultSelection, hasAbility, modelCounts, totalWounds, unitSizes } from './loadout'
 import type { SimulateRequest, UnitSummary } from './types/api'
 
 type Side = 'attacker' | 'defender'
@@ -22,6 +22,9 @@ export default function App() {
   // Chosen unit sizes; null means the smallest the unit can be taken at.
   const [attackerSize, setAttackerSize] = useState<number | null>(null)
   const [defenderSize, setDefenderSize] = useState<number | null>(null)
+  // Whether the defender has the benefit of cover. Only ranged attacks are
+  // affected, so it's ignored (and hidden) in the melee phase.
+  const [inCover, setInCover] = useState(false)
 
   const isPhone = useMediaQuery(PHONE_QUERY)
   const [picking, setPicking] = useState<Side | null>(null)
@@ -80,6 +83,10 @@ export default function App() {
     setDefaultsFor(null)
   }
 
+  // Stealth units always have cover against ranged attacks (the API applies
+  // it), so there's nothing to choose.
+  const defenderStealth = defenderUnit ? hasAbility(defenderUnit, 'stealth') : false
+
   const defenderWounds =
     defenderUnit && effectiveDefenderSize ? totalWounds(defenderUnit, effectiveDefenderSize) : null
 
@@ -106,6 +113,7 @@ export default function App() {
           defender_id: defenderId,
           defender_size: effectiveDefenderSize,
           weapons: selected,
+          in_cover: phase === 'shooting' && inCover && !defenderStealth,
         } satisfies SimulateRequest)
   const settledKey = useDebounced(requestKey, 250)
   const simulation = useSimulation(settledKey && requestKey ? (JSON.parse(settledKey) as SimulateRequest) : null)
@@ -158,6 +166,23 @@ export default function App() {
         counts={defenderUnit && effectiveDefenderSize ? modelCounts(defenderUnit, effectiveDefenderSize) : undefined}
         compact={isPhone}
       />
+      {phase === 'shooting' && defenderStealth && (
+        <p className="cover-toggle">
+          <span className="cover-tag">cover</span>
+          <span>
+            Stealth: always has the Benefit of Cover against ranged attacks{' '}
+            <span className="muted">(−1 BS, unless they ignore cover)</span>
+          </span>
+        </p>
+      )}
+      {phase === 'shooting' && !defenderStealth && (
+        <label className="cover-toggle">
+          <input type="checkbox" checked={inCover} onChange={(e) => setInCover(e.target.checked)} />
+          <span>
+            Benefit of Cover <span className="muted">(ranged attacks get −1 BS, unless they ignore cover)</span>
+          </span>
+        </label>
+      )}
       {(defender.data?.models.length ?? 0) > 1 && (
         <p className="hint">
           Attacks go to the rank and file first and leaders last. Damage beyond what a model has left is lost.

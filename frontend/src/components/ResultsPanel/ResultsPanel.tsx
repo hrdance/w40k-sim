@@ -13,6 +13,13 @@ function atLeast(distribution: number[]): { k: number; p: number }[] {
   return out.filter((x) => x.p >= 0.005)
 }
 
+/** Marks a hit roll that's been worsened by the defender's cover. */
+const CoverTag = () => (
+  <span className="cover-tag" title="Benefit of Cover: BS worsened by 1">
+    cover
+  </span>
+)
+
 interface Props {
   result: SimulateResponse
   /** Stat tiles and expandable per-weapon rows instead of a wide table,
@@ -90,6 +97,7 @@ export function ResultsPanel({ result, compact, stale }: Props) {
                     <dt>Hit</dt>
                     <dd>
                       {roll(r.hit_on, 'Auto')} <span className="muted">{pct(r.p_hit)}</span>
+                      {r.in_cover && <CoverTag />}
                     </dd>
                   </div>
                   <div>
@@ -145,6 +153,7 @@ export function ResultsPanel({ result, compact, stale }: Props) {
                   <td title={`average ${num(r.attacks_avg)}`}>{r.attacks}</td>
                   <td>
                     {roll(r.hit_on, 'Auto')} <span className="muted">{pct(r.p_hit)}</span>
+                      {r.in_cover && <CoverTag />}
                   </td>
                   <td>
                     {roll(r.wound_on)} <span className="muted">{pct(r.p_wound)}</span>
@@ -166,7 +175,8 @@ export function ResultsPanel({ result, compact, stale }: Props) {
       <p className="footnote">
         Weapons are resolved top to bottom, and damage carries over between them. Attacks go to the rank and
         file first and leaders last, always finishing off a damaged model before the next. Hit, wound and
-        save are shown against the first model attacked. Weapon abilities such as Sustained Hits and Lethal
+        save are shown against the first model attacked. Cover worsens ranged weapons' BS by 1, to no
+        worse than 6+, except for Torrent and Ignores Cover weapons. Weapon abilities such as Sustained Hits and Lethal
         Hits are not applied yet.
       </p>
     </section>

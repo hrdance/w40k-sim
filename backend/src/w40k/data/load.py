@@ -20,8 +20,8 @@ from sqlalchemy.orm import Session
 from w40k.config import Settings
 from w40k.data.parse import parse_export
 from w40k.db.models import (
-    Base, DefaultWargear, Faction, ImportInfo, Unit, UnitComposition, UnitCost, UnitKeyword,
-    UnitModel, Weapon, WeaponKeyword,
+    Base, DefaultWargear, Faction, ImportInfo, Unit, UnitAbility, UnitComposition, UnitCost, UnitKeyword,
+    UnitModel, Weapon, WeaponKeyword, SCHEMA_VERSION,
 )
 
 log = logging.getLogger(__name__)
@@ -52,6 +52,8 @@ def build_database(csv_dir: Path, db_path: Path) -> ImportSummary:
     engine = create_engine(f"sqlite:///{tmp.as_posix()}")
     try:
         Base.metadata.create_all(engine)
+        with engine.begin() as conn:
+            conn.exec_driver_sql(f"PRAGMA user_version = {SCHEMA_VERSION}")
         with Session(engine) as s, s.begin():
             s.add_all(Faction(id=fid, name=name) for fid, name in export.factions)
             s.add_all(_to_row(u) for u in export.units)
@@ -92,6 +94,7 @@ def _to_row(u) -> Unit:
         costs=[UnitCost(models=n, points=p) for n, p in u.costs],
         default_wargear=[DefaultWargear(**vars(d)) for d in u.default_wargear],
         composition=[UnitComposition(size=n, model_line=line, count=c) for n, line, c in u.composition],
+        abilities=[UnitAbility(**vars(a)) for a in u.abilities],
     )
 
 

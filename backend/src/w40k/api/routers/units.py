@@ -87,6 +87,12 @@ class CompositionOut(Out):
     count: int
 
 
+class AbilityOut(Out):
+    name: str                # a core ability, e.g. "Stealth"
+    parameter: str | None    # e.g. "5+" for Feel No Pain
+    model: str | None        # None = every model in the unit; else only this model
+
+
 class UnitDetail(UnitSummary):
     link: str | None
     loadout: str | None
@@ -96,6 +102,7 @@ class UnitDetail(UnitSummary):
     costs: list[CostOut]
     default_wargear: list[DefaultWargearOut]
     composition: list[CompositionOut]  # empty if the datasheet's couldn't be read
+    abilities: list[AbilityOut]        # core abilities only
 
 
 @router.get("/factions")
@@ -131,6 +138,7 @@ def get_unit(unit_id: str, session: SessionDep) -> UnitDetail:
             selectinload(Unit.costs),
             selectinload(Unit.default_wargear),
             selectinload(Unit.composition),
+            selectinload(Unit.abilities),
         )
     )
     unit = session.scalars(stmt).first()

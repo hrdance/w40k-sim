@@ -74,7 +74,12 @@ The app runs at https://w40k.harry.dance, in AWS account eu-west-2:
   Wahapedia export changed and uploads it to S3.
 
 **Code** deploys automatically: every push to `main` runs the tests, then
-`.github/workflows/deploy.yml` updates both Lambdas and uploads the frontend.
+`.github/workflows/deploy.yml` updates the refresh Lambda and runs it once,
+then updates the API Lambda and uploads the frontend. Running the refresh
+first means the database in S3 matches the new code before the API reads it:
+it rebuilds when the export has changed, or when the code's `SCHEMA_VERSION`
+(in `backend/src/w40k/db/models.py`) differs from the one the database was
+built with. Bump `SCHEMA_VERSION` whenever you change the tables.
 It signs in to AWS with GitHub's OIDC token, so no AWS keys are stored.
 
 **Infrastructure** changes are applied by hand from
