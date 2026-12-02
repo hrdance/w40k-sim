@@ -1,5 +1,7 @@
 import { useHealth } from '../api/hooks'
 
+const REPO_URL = 'https://github.com/hrdance/w40k-sim'
+
 export type Phase = 'shooting' | 'melee'
 
 const PHASES: { value: Phase; label: string }[] = [
@@ -49,6 +51,9 @@ export function Header({ phase, onPhaseChange }: Props) {
             · {stamp}
           </span>
         )}
+        <a className="header-github" href={REPO_URL} target="_blank" rel="noreferrer">
+          GitHub
+        </a>
       </div>
     </header>
   )

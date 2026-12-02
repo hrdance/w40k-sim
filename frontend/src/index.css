@@ -388,7 +388,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--side, var(--pr
 /* Keep the width in step with PHONE_QUERY in src/hooks/ui.ts. */
 @media (max-width: 820px) {
   .header { padding: 8px 14px; gap: 10px; }
-  .brand-tag, .header-credit { display: none; }
+  .brand-tag, .header-credit, .header-github { display: none; }
 }
 
 .app-phone { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
