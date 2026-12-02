@@ -11,21 +11,20 @@ Assumptions, until the 11th edition rules are checked:
 - Saves use the stats of the model the attack is allocated to.
 
 Benefit of Cover (in_cover, or always for a Stealth unit) worsens each ranged
-weapon's BS by 1, unless it has Ignores Cover; see docs/rules-assumptions.md.
+weapon's BS by 1, unless it has Ignores Cover. Weapon abilities are applied by
+w40k.engine.abilities. See docs/rules-assumptions.md for both.
 """
-
-from dataclasses import replace
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from w40k.api.schemas import DefenderModel, SimulateRequest, SimulateResponse, WeaponResult
 from w40k.db.models import Unit, UnitModel, Weapon as WeaponRow
-from w40k.engine.allocation import AllocModel, AttackGroup, allocate, dice_distribution, repeat
-from w40k.engine.dice import DiceExpr, p_success
-from w40k.engine.expected import expected_breakdown, save_roll_needed, wound_roll_needed
-from w40k.engine.models import Model, Weapon
-from w40k.engine.modifiers import cover_applies, skill_against
+from w40k.engine.abilities import Ability, AttackProfile, Situation, build_profile, roll_odds, total_outcomes
+from w40k.engine.allocation import AllocModel, AttackGroup, allocate
+from w40k.engine.dice import p_success
+from w40k.engine.expected import save_roll_needed
+from w40k.engine.models import Model
 
 
 class NotFound(Exception):
@@ -89,38 +88,25 @@ def to_engine_model(row: UnitModel) -> Model:
     )
 
 
-def skill_vs(row: WeaponRow, in_cover: bool) -> int | None:
-    """The weapon's BS/WS against this defender, after cover."""
-    return skill_against(row.skill, row.type, {k.name for k in row.keywords}, in_cover)
-
-
-def to_engine_weapon(row: WeaponRow, in_cover: bool = False) -> Weapon:
-    return Weapon(
-        name=row.name,
-        range=row.range or 0,
-        attacks=DiceExpr.parse(row.attacks).average(),
-        skill=skill_vs(row, in_cover),
+def weapon_profile(row: WeaponRow, situation: Situation) -> AttackProfile:
+    return build_profile(
+        weapon_type=row.type,
+        attacks=row.attacks,
+        skill=row.skill,
         strength=row.strength,
-        ap=row.ap,
-        damage=DiceExpr.parse(row.damage).average(),
+        damage=row.damage,
+        abilities=[Ability(k.name, k.value, k.target, k.condition, k.raw) for k in row.keywords],
+        situation=situation,
     )
 
 
-def _attack_group(row: WeaponRow, count: int, toughness: int, models: list[Model],
-                  in_cover: bool) -> AttackGroup:
-    skill = skill_vs(row, in_cover)
-    p_hit = 1.0 if skill is None else p_success(skill)
-    p_wound = p_success(wound_roll_needed(row.strength, toughness))
-    p_unsaved = []
-    for m in models:
-        save_on = save_roll_needed(m, row.ap)
-        p_fail = 1.0 if save_on is None else 1 - p_success(save_on)
-        p_unsaved.append(p_hit * p_wound * p_fail)
-    return AttackGroup(
-        attacks=repeat(dice_distribution(DiceExpr.parse(row.attacks)), count),
-        p_unsaved=p_unsaved,
-        damage=dice_distribution(DiceExpr.parse(row.damage)),
-    )
+def p_fail_save(model: Model, ap: int) -> float:
+    save_on = save_roll_needed(model, ap)
+    return 1.0 if save_on is None else 1 - p_success(save_on)
+
+
+def _mean(dist: dict[int, float]) -> float:
+    return sum(v * p for v, p in dist.items())
 
 
 def simulate(session: Session, req: SimulateRequest) -> SimulateResponse:
@@ -142,7 +128,14 @@ def simulate(session: Session, req: SimulateRequest) -> SimulateResponse:
 
     # Stealth (24.33): a unit whose models all have it always has the benefit
     # of cover against ranged attacks.
-    in_cover = req.in_cover or defender.has_ability("stealth")
+    situation = Situation(
+        defender_size=size,
+        defender_keywords=frozenset(k.keyword.lower() for k in defender.keywords),
+        in_cover=req.in_cover or defender.has_ability("stealth"),
+        half_range=req.half_range,
+        stationary=req.stationary,
+        charged=req.charged,
+    )
 
     weapons = {w.id: w for w in attacker.weapons}
     rows = []
@@ -152,16 +145,29 @@ def simulate(session: Session, req: SimulateRequest) -> SimulateResponse:
             raise InvalidRequest(f"Weapon {sel.weapon_id} doesn't belong to {attacker.name}")
         rows.append((row, sel.count))
 
-    groups = [_attack_group(row, count, toughness, models, in_cover) for row, count in rows]
-    outcome = allocate([AllocModel(m.name, m.wounds) for m in models], groups)
+    # Hit, wound and save figures are shown against the first model attacks
+    # go to, with the unit's toughness.
+    first = models[0]
+    prepared = []
+    for row, count in rows:
+        profile = weapon_profile(row, situation)
+        fail_first = p_fail_save(first, row.ap)
+        outcomes = total_outcomes(profile, count, toughness, fail_first)
+        group = AttackGroup(outcomes, [p_fail_save(m, row.ap) for m in models], profile.damage)
+        prepared.append((row, count, profile, fail_first, outcomes, group))
+
+    outcome = allocate([AllocModel(m.name, m.wounds) for m in models], [g for *_, g in prepared])
 
     results = []
     destroyed_before = wounds_before = 0.0
-    for (row, count), after in zip(rows, outcome.groups):
-        weapon = to_engine_weapon(row, in_cover)
-        # Hit/wound/save shown against the first model attacks go to, with
-        # the unit's toughness.
-        b = expected_breakdown(weapon, replace(models[0], toughness=toughness))
+    for (row, count, profile, fail_first, outcomes, _), after in zip(prepared, outcome.groups):
+        odds = roll_odds(profile, toughness)
+        attacks_avg = _mean(profile.attacks)
+        sustained = _mean(profile.sustained) if profile.sustained else 0.0
+        damage_avg = _mean(profile.damage)
+        saves = sum(w * p for (w, _), p in outcomes.items())
+        mortals = sum(m * p for (_, m), p in outcomes.items())
+        save_on = save_roll_needed(first, row.ap)
         results.append(WeaponResult(
             weapon_id=row.id,
             name=row.name,
@@ -169,18 +175,24 @@ def simulate(session: Session, req: SimulateRequest) -> SimulateResponse:
             count=count,
             attacks=row.attacks,
             damage=row.damage,
-            attacks_avg=weapon.attacks,
-            damage_avg=weapon.damage,
-            in_cover=in_cover and cover_applies(row.type, {k.name for k in row.keywords}),
-            hit_on=b.hit_on,
-            wound_on=b.wound_on,
-            save_on=b.save_on,
-            p_hit=b.p_hit,
-            p_wound=b.p_wound,
-            p_fail_save=b.p_fail_save,
-            expected_damage=b.expected_damage * count,
+            attacks_avg=attacks_avg,
+            damage_avg=damage_avg,
+            in_cover=profile.in_cover,
+            hit_on=odds.hit_on,
+            wound_on=odds.wound_on,
+            save_on=save_on,
+            p_hit=odds.p_hit,
+            p_wound=odds.p_wound,
+            p_fail_save=fail_first,
+            p_critical_hit=odds.p_critical_hit,
+            p_critical_wound=odds.p_critical_wound,
+            expected_hits=count * attacks_avg * (odds.p_hit + odds.p_critical_hit * sustained),
+            expected_mortal_wounds=mortals,
+            expected_damage=(saves * fail_first + mortals) * damage_avg,
             expected_destroyed=after.expected_destroyed - destroyed_before,
             expected_wounds_lost=after.expected_wounds_lost - wounds_before,
+            abilities=profile.applied,
+            not_modelled=profile.not_modelled,
         ))
         destroyed_before, wounds_before = after.expected_destroyed, after.expected_wounds_lost
 

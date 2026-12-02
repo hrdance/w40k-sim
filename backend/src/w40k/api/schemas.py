@@ -71,6 +71,12 @@ class SimulateRequest(BaseModel):
     in_cover: bool = Field(
         default=False, description="Defender has the benefit of cover: ranged attacks' BS is worsened by 1. "
                                    "Always on for a defender with Stealth")
+    half_range: bool = Field(
+        default=False, description="Defender is within half range: Rapid Fire adds attacks, Melta adds damage")
+    stationary: bool = Field(
+        default=False, description="Attacker remained stationary (moved 3\" or less, unengaged): "
+                                   "Heavy weapons get +1 to hit")
+    charged: bool = Field(default=False, description="Attacker charged this turn: Lance weapons get +1 to wound")
 
 
 class WeaponResult(ExpectedDamageResponse):
@@ -83,9 +89,15 @@ class WeaponResult(ExpectedDamageResponse):
     count: int
     attacks: str          # as written on the datasheet, e.g. "D6"
     damage: str
-    attacks_avg: float    # per model
-    damage_avg: float
+    attacks_avg: float    # per model, after Rapid Fire, Blast and Cleave
+    damage_avg: float     # after Melta
     in_cover: bool        # the defender's cover applied to this weapon (hit_on includes it)
+    p_critical_hit: float      # chance of a critical hit per attack
+    p_critical_wound: float    # chance of a critical wound per hit, after re-rolls
+    expected_hits: float       # all models' attacks, Sustained Hits included
+    expected_mortal_wounds: float   # critical wounds from Devastating Wounds (each deals D)
+    abilities: list[str]       # abilities in effect against this target, as written
+    not_modelled: list[str]    # abilities that could matter but aren't modelled
     expected_destroyed: float     # models this weapon destroys, after the ones before it
     expected_wounds_lost: float   # wounds it removes, overkill excluded
 

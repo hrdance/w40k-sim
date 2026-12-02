@@ -79,13 +79,29 @@ def test_overkill_not_carried_over(client):
     walker = client.get(f"/api/units/{WALKER}").json()
     cannon = next(w["id"] for w in walker["weapons"] if w["name"] == "Siege Cannon")
     body = simulate(client, SQUAD, [{"weapon_id": cannon}], attacker=WALKER).json()
-    # D6+3 attacks; each gets through on 4+ to hit, 2+ to wound (S12 v T4) and
-    # a failed 6+ save (AP-3 on 3+): p = 1/2 x 5/6 x 5/6. Each one deals
-    # D3+3 damage to a 2-wound model, so kills exactly one, capped at 5.
-    p = 1 / 2 * 5 / 6 * 5 / 6
-    expected = sum(
-        1 / 6 * sum(comb(a, k) * p**k * (1 - p) ** (a - k) * min(k, 5) for k in range(a + 1))
-        for a in range(4, 10))
+    # D6+3 attacks, +1 for Blast against 5 models. Each hits on 4+; a 6 is a
+    # critical hit, which Sustained Hits D3 turns into 1+D3 hits. Each hit
+    # gets through on 2+ to wound (S12 v T4) and a failed 6+ save (AP-3 on
+    # 3+): q = 5/6 x 5/6. Each deals D3+3 damage to a 2-wound model, so
+    # kills exactly one, capped at 5.
+    q = 5 / 6 * 5 / 6
+    hits = {0: 1 / 2, 1: 1 / 3, 2: 1 / 18, 3: 1 / 18, 4: 1 / 18}
+    per_attack = [0.0] * 5   # [k] = chance one attack gets k hits through
+    for h, ph in hits.items():
+        for k in range(h + 1):
+            per_attack[k] += ph * comb(h, k) * q**k * (1 - q) ** (h - k)
+
+    def through(attacks):
+        dist = [1.0]
+        for _ in range(attacks):
+            new = [0.0] * (len(dist) + 4)
+            for i, pi in enumerate(dist):
+                for k, pk in enumerate(per_attack):
+                    new[i + k] += pi * pk
+            dist = new
+        return dist
+
+    expected = sum(1 / 6 * sum(min(k, 5) * pk for k, pk in enumerate(through(a))) for a in range(5, 11))
     assert body["expected_destroyed"] == pytest.approx(expected)
     assert body["expected_wounds_lost"] == pytest.approx(2 * expected)
     assert body["total_expected_damage"] > 2 * body["expected_wounds_lost"]  # lots of overkill
@@ -148,3 +164,26 @@ def test_stealth_on_only_some_models_gives_no_cover(client, weapon_ids):
     rifle = weapon_ids[("Pulse Rifle", "Saturation")]
     [r] = simulate(client, SQUAD, [{"weapon_id": rifle}]).json()["results"]
     assert (r["hit_on"], r["in_cover"]) == (3, False)
+
+
+def test_half_range_and_stationary_toggles(client, weapon_ids):
+    # Pulse Rifle (Focused): A1, Rapid Fire 1, Heavy.
+    wid = weapon_ids[("Pulse Rifle", "Focused")]
+    [plain] = simulate(client, SQUAD, [{"weapon_id": wid}]).json()["results"]
+    assert (plain["attacks_avg"], plain["hit_on"], plain["abilities"]) == (1, 3, [])
+    [close] = simulate(client, SQUAD, [{"weapon_id": wid}], half_range=True, stationary=True).json()["results"]
+    assert (close["attacks_avg"], close["hit_on"]) == (2, 2)
+    assert close["abilities"] == ["Rapid Fire 1", "Heavy"]
+    assert close["expected_hits"] == pytest.approx(2 * 5 / 6)
+
+
+def test_anti_and_lethal_hits_in_melee(client, weapon_ids):
+    # Power Blade (Edge): A4 WS3+ S5, Anti-Infantry 4+, Lethal Hits against
+    # non-Monster/Vehicle. Against the infantry squad both apply.
+    wid = weapon_ids[("Power Blade - Edge", None)]
+    [r] = simulate(client, SQUAD, [{"weapon_id": wid}]).json()["results"]
+    assert set(r["abilities"]) == {"Anti-infantry 4+", "Lethal Hits: non-monster/vehicle"}
+    assert r["p_critical_wound"] == pytest.approx(1 / 2)
+    assert r["expected_mortal_wounds"] == 0
+    [w] = simulate(client, WALKER, [{"weapon_id": wid}]).json()["results"]
+    assert w["abilities"] == []

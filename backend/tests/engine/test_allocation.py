@@ -10,7 +10,7 @@ def squad(n: int, wounds: int) -> list[AllocModel]:
 
 def sure_hits(attacks: int, damage: int, models: int, p: float = 1.0) -> AttackGroup:
     """Attacks that always get through (or with chance p), fixed damage."""
-    return AttackGroup({attacks: 1.0}, [p] * models, {damage: 1.0})
+    return AttackGroup.simple({attacks: 1.0}, [p] * models, {damage: 1.0})
 
 
 def test_dice_distribution():
@@ -55,14 +55,14 @@ def test_one_damage_matches_the_average():
 def test_saves_use_the_allocated_model():
     # The first model always fails its save, the second never does, so
     # however many attacks there are, exactly one model dies.
-    result = allocate(squad(2, 1), [AttackGroup({10: 1.0}, [1.0, 0.0], {1: 1.0})])
+    result = allocate(squad(2, 1), [AttackGroup.simple({10: 1.0}, [1.0, 0.0], {1: 1.0})])
     assert result.destroyed == pytest.approx([0, 1, 0])
 
 
 def test_random_attacks_and_damage():
     # 1 or 2 attacks, 1 or 2 damage each (50/50), always through, against one
     # 2-wound model: it survives only on 1 attack doing 1 damage.
-    group = AttackGroup({1: 0.5, 2: 0.5}, [1.0], {1: 0.5, 2: 0.5})
+    group = AttackGroup.simple({1: 0.5, 2: 0.5}, [1.0], {1: 0.5, 2: 0.5})
     result = allocate(squad(1, 2), [group])
     assert result.destroyed == pytest.approx([0.25, 0.75])
 
@@ -73,7 +73,7 @@ def test_groups_accumulate_in_order():
 
 
 def test_distribution_sums_to_one():
-    group = AttackGroup(dice_distribution(DiceExpr.parse("2D6")), [0.3] * 10,
+    group = AttackGroup.simple(dice_distribution(DiceExpr.parse("2D6")), [0.3] * 10,
                         dice_distribution(DiceExpr.parse("D3")))
     result = allocate(squad(10, 2), [group])
     assert sum(result.destroyed) == pytest.approx(1)

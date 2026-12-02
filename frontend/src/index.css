@@ -244,6 +244,9 @@ label.cover-toggle { cursor: pointer; }
 .cover-toggle > .cover-tag { margin: 2px 0 0; flex: none; }
 .cover-toggle input { margin: 2px 0 0; flex: none; }
 .cover-toggle .muted { font-size: 0.8rem; }
+.result-abilities { display: flex; margin-top: 3px; }
+.chip-applied { color: var(--attacker); border-color: var(--attacker); background: var(--attacker-soft); }
+.chip-not-modelled { text-decoration: line-through; border-style: dashed; }
 .cover-tag {
   display: inline-block;
   margin-left: 4px;

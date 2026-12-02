@@ -19,8 +19,9 @@ def worsen_skill(skill: int | None, by: int = 1) -> int | None:
 
 def cover_applies(weapon_type: str, weapon_keywords: set[str]) -> bool:
     """Whether a defender with the benefit of cover gets it against this
-    weapon: ranged attacks only, and not against Ignores Cover."""
-    return weapon_type == "ranged" and "ignores cover" not in weapon_keywords
+    weapon: ranged attacks only, and not against Ignores Cover (24.18).
+    Psychic weapons may ignore modifiers to their BS (24.29), so they do."""
+    return weapon_type == "ranged" and not weapon_keywords & {"ignores cover", "psychic"}
 
 
 def skill_against(skill: int | None, weapon_type: str, weapon_keywords: set[str],
