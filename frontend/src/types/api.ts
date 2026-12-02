@@ -84,6 +84,12 @@ export interface SimulateRequest {
   weapons: { weapon_id: number; count: number }[]
   /** Defender has the benefit of cover: ranged attacks' BS is worsened by 1 */
   in_cover: boolean
+  /** Defender is within half range: Rapid Fire adds attacks, Melta adds damage */
+  half_range: boolean
+  /** Attacker remained stationary: Heavy weapons get +1 to hit */
+  stationary: boolean
+  /** Attacker charged this turn: Lance weapons get +1 to wound */
+  charged: boolean
 }
 
 export interface WeaponResult {
@@ -93,8 +99,8 @@ export interface WeaponResult {
   count: number
   attacks: string
   damage: string
-  attacks_avg: number
-  damage_avg: number
+  attacks_avg: number // per model, after Rapid Fire, Blast and Cleave
+  damage_avg: number // after Melta
   /** The defender's cover applied to this weapon; hit_on already includes it */
   in_cover: boolean
   hit_on: number | null
@@ -103,6 +109,14 @@ export interface WeaponResult {
   p_hit: number
   p_wound: number
   p_fail_save: number
+  p_critical_hit: number
+  p_critical_wound: number // after re-rolls
+  expected_hits: number // Sustained Hits included
+  expected_mortal_wounds: number // critical wounds from Devastating Wounds
+  /** Abilities in effect against this target, as written on the datasheet */
+  abilities: string[]
+  /** Abilities that could matter but aren't modelled, e.g. Precision */
+  not_modelled: string[]
   expected_damage: number // raw, overkill included
   expected_destroyed: number // models this weapon destroys, after the ones before it
   expected_wounds_lost: number // overkill excluded

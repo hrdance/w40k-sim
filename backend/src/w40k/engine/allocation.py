@@ -10,6 +10,10 @@ tracks the exact probability of every state the unit can be in (how many
 models are destroyed, and how much damage the current one has taken), one
 attack at a time. Saves are rolled against the model the attack is allocated
 to, so units with mixed profiles are handled.
+
+Mortal wounds from Devastating Wounds skip the save and are applied after the
+weapon's normal damage, each critical wound damaging at most one model
+(Core Rules 24.10), which is how the overkill rule above already works.
 """
 
 from dataclasses import dataclass
@@ -17,6 +21,7 @@ from dataclasses import dataclass
 from w40k.engine.dice import DiceExpr
 
 Dist = dict[int, float]  # value -> probability
+Joint = dict[tuple[int, int], float]  # (wounds to save, mortal wounds) -> probability
 
 _EPSILON = 1e-15  # probabilities below this are dropped to keep things small
 
@@ -39,6 +44,16 @@ def convolve(a: Dist, b: Dist) -> Dist:
     return out
 
 
+def convolve_joint(a: Joint, b: Joint) -> Joint:
+    """Distribution of the sum of two independent pairs, dropping tiny probabilities."""
+    out: Joint = {}
+    for (x1, y1), px in a.items():
+        for (x2, y2), py in b.items():
+            key = (x1 + x2, y1 + y2)
+            out[key] = out.get(key, 0.0) + px * py
+    return {k: p for k, p in out.items() if p > _EPSILON}
+
+
 def repeat(dist: Dist, times: int) -> Dist:
     """Distribution of the sum of `times` independent copies of `dist`."""
     total: Dist = {0: 1.0}
@@ -56,12 +71,22 @@ class AllocModel:
 
 @dataclass(frozen=True)
 class AttackGroup:
-    """All of one weapon's attacks: how many there are in total, and per
-    model in the allocation order, the chance one attack gets through
-    (hits, wounds and isn't saved)."""
-    attacks: Dist
+    """All of one weapon's attacks, after the hit and wound rolls.
+
+    outcomes: the chance of each (wounds needing a save, mortal wounds)
+    pair. Each wound then gets through with p_unsaved for the model it's
+    allocated to and deals `damage`; each mortal wound comes after them all,
+    can't be saved, and also deals `damage`.
+    """
+    outcomes: Joint
     p_unsaved: list[float]   # indexed like the unit's models
     damage: Dist
+
+    @classmethod
+    def simple(cls, attacks: Dist, p_unsaved: list[float], damage: Dist) -> "AttackGroup":
+        """Attacks with no mortal wounds, each getting through with
+        p_unsaved (hit, wound and failed save in one)."""
+        return cls({(n, 0): p for n, p in attacks.items()}, p_unsaved, damage)
 
 
 @dataclass(frozen=True)
@@ -111,19 +136,40 @@ def _one_attack(states: dict[State, float], models: list[AllocModel],
     return {s: p for s, p in out.items() if p > _EPSILON}
 
 
+def _add(into: dict[State, float], states: dict[State, float], weight: float = 1.0) -> None:
+    for s, p in states.items():
+        into[s] = into.get(s, 0.0) + p * weight
+
+
 def _apply_group(states: dict[State, float], models: list[AllocModel],
                  group: AttackGroup) -> dict[State, float]:
-    """Mix the states after 0, 1, 2... attacks, weighted by the chance of
-    making that many attacks."""
-    result: dict[State, float] = {}
+    """The unit's states after the group: for every (saves, mortals) pair,
+    `saves` wounds that may be saved, then `mortals` that can't be.
+
+    Applying mortal wounds is linear in the states, so rather than once per
+    pair, the states are mixed by how many mortal wounds follow, and mortal
+    wounds applied from the most down (like Horner's rule): sum over m of
+    mortal^m(mix_m) = mix_0 + mortal(mix_1 + mortal(mix_2 + ...)).
+    """
+    most_saves = max((w for w, _ in group.outcomes), default=0)
+    most_mortals = max((m for _, m in group.outcomes), default=0)
+    by_saves: dict[int, list[tuple[int, float]]] = {}
+    for (w, m), p in group.outcomes.items():
+        by_saves.setdefault(w, []).append((m, p))
+
+    mixes: list[dict[State, float]] = [{} for _ in range(most_mortals + 1)]
     current = states
-    most = max(group.attacks, default=0)
-    for n in range(most + 1):
-        if (pn := group.attacks.get(n, 0.0)) > 0:
-            for s, p in current.items():
-                result[s] = result.get(s, 0.0) + p * pn
-        if n < most:
+    for w in range(most_saves + 1):
+        for m, p in by_saves.get(w, []):
+            _add(mixes[m], current, p)
+        if w < most_saves:
             current = _one_attack(current, models, group.p_unsaved, group.damage)
+
+    always = [1.0] * len(models)
+    result = mixes[most_mortals]
+    for m in range(most_mortals - 1, -1, -1):
+        result = _one_attack(result, models, always, group.damage)
+        _add(result, mixes[m])
     return result
 
 

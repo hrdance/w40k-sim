@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useSimulation, useUnit } from './api/hooks'
 import { Header, type Phase } from './components/Header'
 import { ModelTable } from './components/ModelTable'
@@ -25,6 +26,11 @@ export default function App() {
   // Whether the defender has the benefit of cover. Only ranged attacks are
   // affected, so it's ignored (and hidden) in the melee phase.
   const [inCover, setInCover] = useState(false)
+  // The attack's situation, for abilities that depend on it: Rapid Fire and
+  // Melta (half range), Heavy (stationary), Lance (charged).
+  const [halfRange, setHalfRange] = useState(false)
+  const [stationary, setStationary] = useState(false)
+  const [charged, setCharged] = useState(false)
 
   const isPhone = useMediaQuery(PHONE_QUERY)
   const [picking, setPicking] = useState<Side | null>(null)
@@ -93,6 +99,13 @@ export default function App() {
   // it), so there's nothing to choose.
   const defenderStealth = defenderUnit ? hasAbility(defenderUnit, 'stealth') : false
 
+  // Only offer the situation toggles the attacker's weapons for this phase use.
+  const phaseWeapons = (attackerUnit?.weapons ?? []).filter((w) => (phase === 'shooting') === (w.type === 'ranged'))
+  const uses = (...names: string[]) => phaseWeapons.some((w) => w.keywords.some((k) => names.includes(k.name)))
+  const offerHalfRange = phase === 'shooting' && uses('rapid fire', 'melta')
+  const offerStationary = phase === 'shooting' && uses('heavy')
+  const offerCharged = phase === 'melee' && uses('lance')
+
   const defenderWounds =
     defenderUnit && effectiveDefenderSize ? totalWounds(defenderUnit, effectiveDefenderSize) : null
 
@@ -120,6 +133,9 @@ export default function App() {
           defender_size: effectiveDefenderSize,
           weapons: selected,
           in_cover: phase === 'shooting' && inCover && !defenderStealth,
+          half_range: offerHalfRange && halfRange,
+          stationary: offerStationary && stationary,
+          charged: offerCharged && charged,
         } satisfies SimulateRequest)
   const settledKey = useDebounced(requestKey, 250)
   const simulation = useSimulation(settledKey && requestKey ? (JSON.parse(settledKey) as SimulateRequest) : null)
@@ -150,6 +166,21 @@ export default function App() {
         counts={attackerUnit && effectiveAttackerSize ? modelCounts(attackerUnit, effectiveAttackerSize) : undefined}
         compact={isPhone}
       />
+      {offerHalfRange && (
+        <Toggle checked={halfRange} onChange={setHalfRange} label="Within half range">
+          Rapid Fire adds attacks, Melta adds damage
+        </Toggle>
+      )}
+      {offerStationary && (
+        <Toggle checked={stationary} onChange={setStationary} label="Remained stationary">
+          Heavy weapons get +1 to hit
+        </Toggle>
+      )}
+      {offerCharged && (
+        <Toggle checked={charged} onChange={setCharged} label="Charged this turn">
+          Lance weapons get +1 to wound
+        </Toggle>
+      )}
       <h4 className="card-subheading">Weapons</h4>
       <WargearSelector
         weapons={attacker.data?.weapons ?? []}
@@ -313,5 +344,22 @@ export default function App() {
         </div>
       </main>
     </div>
+  )
+}
+
+/** A checkbox for one part of the attack's situation, with what it changes. */
+function Toggle({ checked, onChange, label, children }: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  label: string
+  children: ReactNode
+}) {
+  return (
+    <label className="cover-toggle">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        {label} <span className="muted">({children})</span>
+      </span>
+    </label>
   )
 }

@@ -1,4 +1,4 @@
-import { ap, roll } from '../../format'
+import { abilityLabel, ap, roll } from '../../format'
 import type { WeaponProfile } from '../../types/api'
 import type { Phase } from '../Header'
 
@@ -57,7 +57,7 @@ export function WargearSelector({ weapons, phase, selection, onChange, compact }
                         <span className="chips">
                           {w.keywords.map((k) => (
                             <span key={k.raw} className="chip">
-                              {k.raw}
+                              {abilityLabel(k.raw)}
                             </span>
                           ))}
                         </span>
@@ -114,7 +114,7 @@ export function WargearSelector({ weapons, phase, selection, onChange, compact }
                       <span className="chips">
                         {w.keywords.map((k) => (
                           <span key={k.raw} className="chip">
-                            {k.raw}
+                            {abilityLabel(k.raw)}
                           </span>
                         ))}
                       </span>

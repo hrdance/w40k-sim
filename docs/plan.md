@@ -59,10 +59,8 @@ Other 11th edition changes to check before modelling them:
 
 - **Save allocation in groups:** hits are assigned to models or groups
   before saving. This matters for the Monte Carlo engine's damage allocation.
-- **Lethal Hits:** sources disagree on whether the auto-wound is optional and
-  how it interacts with Devastating Wounds and Anti.
-- **Devastating Wounds:** reported to deal mortal wounds after the normal
-  save is rolled, rather than bypassing saves.
+- **Lethal Hits** and **Devastating Wounds:** settled from Core Rules 24.23
+  and 24.10; see `docs/rules-assumptions.md`.
 - **Command Re-roll:** can now be used on a save roll.
 
 Record each decision in `docs/rules-assumptions.md`, citing the rulebook
@@ -117,7 +115,8 @@ database: Postgres on RDS, with Alembic migrations.
 4. React UI: attacker/wargear picker, target picker, results
    - [x] Header, sidebar with attacker and defender pickers (faction + search),
          unit cards with stats, weapon selection, target profile, results table
-   - [ ] Show which weapon abilities apply once the engine supports them
+   - [x] Show which weapon abilities apply, and toggles for half range,
+         stationary and charged
 5. Deploy to AWS with CI/CD
    - [x] Terraform: state bucket, budget alert, data and web buckets,
          API and refresh Lambdas, CloudFront, DNS, GitHub deploy role
@@ -135,8 +134,11 @@ database: Postgres on RDS, with Alembic migrations.
       always on for Stealth units
 - [x] `DiceExpr` type for values like D6 and D3+1 (parse, average, roll)
 - [x] Dice values feed the engine as averages (exact for expected damage)
-- [ ] Re-rolls
-- [ ] Sustained Hits, Lethal Hits, Devastating Wounds, Feel No Pain
+- [ ] Re-rolls (only Twin-linked's wound re-roll so far)
+- [x] Weapon abilities (`engine/abilities.py`): Sustained Hits, Lethal Hits,
+      Devastating Wounds, Anti, Twin-linked, Rapid Fire, Blast, Cleave, Melta,
+      Heavy, Lance, Psychic; not Precision, Hazardous, Indirect Fire
+- [ ] Feel No Pain
 - [x] Unit level: multiple weapons, models killed, overkill (`engine/allocation.py`:
       exact distribution, rank and file first, no spill-over; check against
       11th edition allocation in groups)
